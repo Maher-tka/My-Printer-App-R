@@ -1,0 +1,13 @@
+case,left_x,left_y,left_w,left_h,right_x,right_y,right_w,right_h,typescript_collision,rust_overlap
+partial,0,0,4,3,3,1,4,3,true,true
+separate,0,0,4,3,5,0,4,3,false,false
+touch_edge,0,0,4,3,4,0,4,3,false,false
+touch_corner,0,0,4,3,4,3,2,2,false,false
+inside,0,0,4,3,1,1,1,1,true,true
+identical,-2,-3,4,3,-2,-3,4,3,true,true
+negative,0,0,4,3,-1,-1,2,2,true,true
+thin_intersection,0,0,4,3,3.999999,0,1,1,true,true
+zero_width,0,0,4,3,1,1,0,2,true,none
+negative_height,0,0,4,3,1,1,2,-1,true,none
+nan_coordinate,0,0,4,3,NaN,1,2,2,true,none
+overflow_endpoint,1.7976931348623157e308,0,1.7976931348623157e308,1,-1.7976931348623157e308,0,1,1,false,none

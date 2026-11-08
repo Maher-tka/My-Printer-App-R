@@ -1,0 +1,372 @@
+/* Hallmark · v2.0.0 · shape: app screen · theme: project system · redesign: restyle · scope: app */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V; a calm teal rail preserves familiar workspace navigation. */
+@import './design-system/tokens.css';
+@import './appearance/dark-surfaces.css';
+@import './i18n/rtl.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    min-width: 0;
+    font-family: var(--ui-font);
+    font-size: 13px;
+    letter-spacing: -0.008em;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: hsl(var(--muted-foreground) / 0.25);
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.45);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  html[data-performance-preset='low-end'] *,
+  html[data-performance-preset='low-end'] *::before,
+  html[data-performance-preset='low-end'] *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  html[data-performance-preset='low-end'] .shadow-panel,
+  html[data-performance-preset='low-end'] .shadow-sm,
+  html[data-performance-preset='low-end'] .shadow-md,
+  html[data-performance-preset='low-end'] .shadow-lg,
+  html[data-performance-preset='low-end'] .shadow-xl,
+  html[data-performance-preset='low-end'] .shadow-2xl {
+    box-shadow: none !important;
+  }
+
+  .book-flip-instance,
+  .book-flip-instance > div,
+  .book-flip-page {
+    background: transparent;
+  }
+
+  .book-flip-instance .stf__block,
+  .book-flip-instance .stf__item,
+  .book-flip-instance .stf__wrapper {
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  .hardcover-carousel-scroll {
+    scrollbar-gutter: stable;
+  }
+
+  .hardcover-carousel-scroll::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .hardcover-carousel-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: hsl(var(--border));
+  }
+}
+
+@layer components {
+  .desktop-atmosphere {
+    height: 100dvh;
+    padding: 12px;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 85% 12%, var(--ui-shell-glow), transparent 48%),
+      linear-gradient(
+        118deg,
+        transparent 32%,
+        var(--ui-shell-reflection) 35%,
+        var(--ui-shell-reflection) 60%,
+        transparent 63%
+      ),
+      linear-gradient(
+        135deg,
+        var(--ui-shell-highlight),
+        var(--ui-shell-ground) 52%,
+        var(--ui-shell-tint)
+      );
+  }
+  .application-frame {
+    position: relative;
+    isolation: isolate;
+    border-radius: 32px;
+    border: 1px solid var(--ui-shell-edge);
+    background: var(--ui-shell-frame);
+    box-shadow: var(--ui-shadow-overlay);
+    backdrop-filter: var(--ui-glass-blur);
+    -webkit-backdrop-filter: var(--ui-glass-blur);
+  }
+  .application-frame::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg, var(--ui-shell-sheen), transparent 54%);
+  }
+  .application-frame .app-canvas {
+    background: transparent;
+  }
+  .application-frame[data-route='dashboard'] {
+    border-color: var(--ui-shell-edge);
+    background: var(--ui-shell-frame);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+  .application-frame[data-route='dashboard']::before {
+    background: linear-gradient(135deg, var(--ui-shell-sheen), transparent 54%);
+  }
+  .application-frame[data-route='dashboard'] .dashboard-header-icon,
+  .application-frame[data-route='dashboard'] .dashboard-account-button {
+    box-shadow: var(--ui-shadow-panel);
+    border: 1px solid var(--ui-shell-edge);
+  }
+  html[data-performance-preset='low-end'] .application-frame[data-route='dashboard'] {
+    background: var(--ui-shell-frame);
+    box-shadow: none;
+  }
+  .floating-navigation {
+    margin-block: var(--ui-space-2);
+    margin-inline-start: var(--ui-space-2);
+    border-radius: var(--ui-radius-xl);
+    background-color: var(--ui-nav-glass);
+    background-image: linear-gradient(145deg, var(--ui-nav-highlight), transparent 48%);
+    box-shadow: inset 0 1px 0 var(--ui-nav-highlight);
+    backdrop-filter: var(--ui-glass-blur);
+    -webkit-backdrop-filter: var(--ui-glass-blur);
+    color: var(--ui-nav-foreground);
+  }
+  .floating-navigation > div:first-child > div:first-child {
+    background: var(--ui-nav-active);
+    color: var(--ui-nav-active-foreground);
+  }
+  .floating-navigation .text-muted-foreground {
+    color: var(--ui-nav-foreground);
+  }
+  .application-frame .floating-navigation button:not([aria-current='page']) {
+    background: transparent;
+    color: var(--ui-nav-foreground);
+  }
+  .application-frame .floating-navigation button[aria-current='page'] {
+    background: var(--ui-nav-active);
+    color: var(--ui-nav-active-foreground);
+  }
+  .application-frame .floating-navigation button[aria-current='page']::before {
+    background: var(--ui-nav-active-foreground);
+  }
+  .application-frame .floating-navigation button:not([aria-current='page']):hover {
+    background: var(--ui-nav-hover);
+    color: var(--ui-nav-foreground);
+  }
+  .application-frame .floating-navigation button:not([aria-current='page']):active {
+    background: var(--ui-nav-active);
+    color: var(--ui-nav-active-foreground);
+  }
+  .application-frame .floating-navigation button:focus-visible {
+    outline: 2px solid var(--ui-nav-active);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  .dashboard-topbar {
+    height: var(--ui-header-height);
+    background: transparent;
+  }
+  .dashboard-brand-name {
+    font-size: 21px;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    color: var(--ui-accent);
+  }
+  .dashboard-header-icon {
+    display: inline-grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border-radius: 50%;
+    border: 0;
+    background: var(--ui-surface);
+    color: var(--ui-accent);
+  }
+  .dashboard-header-icon:hover {
+    background: var(--ui-surface-strong);
+  }
+  .dashboard-account-button {
+    display: inline-flex;
+    width: 42px;
+    height: 42px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--ui-surface);
+  }
+  @media (min-width: 1600px) {
+    .desktop-atmosphere[data-route='dashboard'] {
+      padding: 24px 32px;
+    }
+  }
+  .ui-transition {
+    transition-duration: var(--ui-transition);
+  }
+  .ui-primary-action:not(:disabled) {
+    background-image: var(--ui-primary-gradient);
+  }
+  .ui-primary-action:not(:disabled):hover {
+    background-image: none;
+  }
+  @media (forced-colors: active) {
+    .ui-primary-action {
+      background-image: none;
+    }
+  }
+  .app-canvas {
+    background-color: hsl(var(--background));
+    scrollbar-gutter: stable;
+  }
+
+  .font-editorial {
+    font-family: var(--ui-font);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  .atelier-enter {
+    animation: none;
+  }
+
+  .workspace-shell > .workspace-hero {
+    border-radius: var(--ui-radius-xl);
+    border-color: var(--ui-border);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-panel);
+  }
+
+  .ui-glass-surface[class] {
+    border-color: var(--ui-glass-edge);
+    background: var(--ui-surface);
+    background-image: linear-gradient(145deg, var(--ui-glass-sheen), transparent 42%);
+    box-shadow:
+      inset 0 1px 0 var(--ui-glass-highlight),
+      var(--ui-glass-shadow);
+    backdrop-filter: var(--ui-glass-blur);
+    -webkit-backdrop-filter: var(--ui-glass-blur);
+  }
+  .ui-glass-panel[class] {
+    border-color: var(--ui-glass-edge);
+    background: var(--ui-surface);
+    background-image: linear-gradient(145deg, var(--ui-glass-sheen), transparent 42%);
+    box-shadow: inset 0 1px 0 var(--ui-glass-highlight);
+  }
+
+  .production-panel {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-lg);
+    box-shadow:
+      inset 0 1px 0 var(--ui-glass-highlight),
+      var(--ui-glass-shadow);
+  }
+  .production-canvas {
+    background: var(--ui-surface-secondary);
+    border-radius: var(--ui-radius-lg);
+  }
+  .production-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-3);
+    border-bottom: 1px solid var(--ui-divider);
+  }
+  .lucide {
+    stroke-width: 1.65;
+  }
+  .workspace-shell {
+    min-width: 0;
+  }
+  .workspace-shell :where(h1, h2, h3, h4) {
+    color: hsl(var(--foreground));
+  }
+  .workspace-shell label {
+    font-weight: 500;
+  }
+  .workspace-shell
+    input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(
+      [type='color']
+    ),
+  .workspace-shell select {
+    min-height: var(--ui-control-compact);
+  }
+  html[data-performance-preset='low-end'] .production-panel,
+  html[data-performance-preset='low-end'] .ui-glass-panel,
+  html[data-performance-preset='low-end'] .shadow-panel,
+  html[data-performance-preset='low-end'] .shadow-elevated {
+    box-shadow: none;
+  }
+  html[data-performance-preset='low-end'] .application-frame,
+  html[data-performance-preset='low-end'] .floating-navigation {
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html[data-performance-preset='low-end'] .floating-navigation {
+    background-image: none;
+  }
+}

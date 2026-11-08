@@ -1,0 +1,62 @@
+{
+  "schema": "app-r-booklet-baseline",
+  "version": 1,
+  "description": "Synthetic saddle-stitch page orders and creep distances in millimetres; null represents an added blank page.",
+  "cases": [
+    {
+      "name": "four-pages-ltr-disabled",
+      "pageCount": 4,
+      "direction": "ltr",
+      "creep": { "enabled": false, "mode": "measured", "measuredTotalCreepMm": 1.2 },
+      "sheets": [{ "front": [4, 1], "back": [2, 3], "leftShiftMm": 0, "rightShiftMm": 0 }]
+    },
+    {
+      "name": "five-pages-ltr-padded",
+      "pageCount": 5,
+      "direction": "ltr",
+      "creep": { "enabled": true, "mode": "measured", "measuredTotalCreepMm": 0.5 },
+      "sheets": [
+        { "front": [null, 1], "back": [2, null], "leftShiftMm": 0, "rightShiftMm": 0 },
+        { "front": [null, 3], "back": [4, 5], "leftShiftMm": 0.5, "rightShiftMm": -0.5 }
+      ]
+    },
+    {
+      "name": "eight-pages-rtl-measured",
+      "pageCount": 8,
+      "direction": "rtl",
+      "creep": { "enabled": true, "mode": "measured", "measuredTotalCreepMm": 1.1 },
+      "sheets": [
+        { "front": [1, 8], "back": [7, 2], "leftShiftMm": 0, "rightShiftMm": 0 },
+        { "front": [3, 6], "back": [5, 4], "leftShiftMm": 1.1, "rightShiftMm": -1.1 }
+      ]
+    },
+    {
+      "name": "twelve-pages-ltr-measured",
+      "pageCount": 12,
+      "direction": "ltr",
+      "creep": { "enabled": true, "mode": "measured", "measuredTotalCreepMm": 1.2 },
+      "sheets": [
+        { "front": [12, 1], "back": [2, 11], "leftShiftMm": 0, "rightShiftMm": 0 },
+        { "front": [10, 3], "back": [4, 9], "leftShiftMm": 0.6, "rightShiftMm": -0.6 },
+        { "front": [8, 5], "back": [6, 7], "leftShiftMm": 1.2, "rightShiftMm": -1.2 }
+      ]
+    },
+    {
+      "name": "sixteen-pages-rtl-automatic",
+      "pageCount": 16,
+      "direction": "rtl",
+      "creep": {
+        "enabled": true,
+        "mode": "automatic",
+        "paperCaliperMm": 0.1,
+        "calibrationMultiplier": 1.5
+      },
+      "sheets": [
+        { "front": [1, 16], "back": [15, 2], "leftShiftMm": 0, "rightShiftMm": 0 },
+        { "front": [3, 14], "back": [13, 4], "leftShiftMm": 0.15, "rightShiftMm": -0.15 },
+        { "front": [5, 12], "back": [11, 6], "leftShiftMm": 0.3, "rightShiftMm": -0.3 },
+        { "front": [7, 10], "back": [9, 8], "leftShiftMm": 0.45, "rightShiftMm": -0.45 }
+      ]
+    }
+  ]
+}
