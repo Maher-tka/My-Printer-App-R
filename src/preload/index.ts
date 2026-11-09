@@ -87,6 +87,13 @@ contextBridge.exposeInMainWorld('printerApp', {
   },
   printers: {
     get: () => ipcRenderer.invoke('printers:get'),
+    presetTransfer: {
+      exportFile: (source: import('../shared/driver-preset-transfer.js').DriverPresetSource) =>
+        ipcRenderer.invoke('printers:export-presets', source),
+      reviewFile: () => ipcRenderer.invoke('printers:review-presets'),
+      importPresets: (reviewId: string, mappings: { source: string; target: string }[]) =>
+        ipcRenderer.invoke('printers:import-presets', reviewId, mappings)
+    },
     applyTransfer: (
       request: import('../shared/portable-settings.js').PortablePrinterTransferRequest
     ) => ipcRenderer.invoke('printers:apply-transfer', request),

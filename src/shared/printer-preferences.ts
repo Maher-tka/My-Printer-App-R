@@ -145,6 +145,7 @@ export interface CaptureDriverPresetResult {
 }
 export interface PrinterPreferencesApi {
   get(): Promise<PrinterSettingsSnapshot>
+  presetTransfer?: import('./driver-preset-transfer.js').DriverPresetTransferApi
   save(preferences: PrinterPreferences): Promise<PrinterSettingsSnapshot>
   capture(request: CaptureDriverPresetRequest): Promise<CaptureDriverPresetResult>
   remove(id: string): Promise<PrinterSettingsSnapshot>

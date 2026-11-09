@@ -1,6 +1,6 @@
 {
   "name": "my-printer-app-r-by-maher-tka",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Local-first printer-shop hub desktop app by Maher Tka.",
   "author": "Maher Tka",
   "private": true,
@@ -68,6 +68,7 @@
     "build:fast-print-shell": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-fast-print-shell.ps1",
     "fast-print:settings": "node scripts/migration-disabled.mjs",
     "test:fast-print:driver": "powershell -NoProfile -STA -ExecutionPolicy Bypass -File scripts/test-fast-print-profiles.ps1",
+    "test:printer-preset-transfer": "powershell -NoProfile -STA -ExecutionPolicy Bypass -File scripts/test-printer-preset-transfer.ps1",
     "test:fast-print:native": "node scripts/verify-fast-print-native.mjs",
     "test:fast-print:polaroid-native": "tsx scripts/verify-fast-print-polaroid-native.mjs",
     "test:fast-print:paint": "node scripts/verify-fast-print-paint.mjs",

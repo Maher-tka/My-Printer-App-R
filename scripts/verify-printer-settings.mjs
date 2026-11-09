@@ -28,6 +28,11 @@ const container=createRoot(document.getElementById('root'));
 const proof={calls:[],behavior:'save',release:null,api:null,key:0,setLanguage,setThemePreference,setPerformancePreset,mount(scenario='populated'){
  const base=printerSettingsFixture(scenario==='empty');proof.calls=[];proof.behavior='save';
  const api={...base,get:async()=>{const next=await base.get();if(scenario==='orphan')next.devices=next.devices.filter(p=>!p.name.startsWith('EPSON'));if(scenario==='attention')next.presets[2]={...next.presets[2],usable:false,error:'The assigned driver preset needs attention. Recapture it or choose another preset.'};return next;},capture:async request=>{proof.calls.push(structuredClone(request));const mode=proof.behavior;if(mode==='pause')await new Promise(resolve=>proof.release=resolve);if(mode==='cancel')return{canceled:true};if(mode==='error')throw Error('Printing settings could not be saved.');return base.capture(request);}};
+ if(scenario==='transfer') api.presetTransfer={
+   exportFile:async source=>{proof.calls.push({source});return{saved:2,skipped:[]}},
+   reviewFile:async()=>({id:'review',presets:(await base.get()).presets.map(({id,name,printer,...summary})=>({id,name,printer,driver:printer.startsWith('Konica')?'C4065 PS':'EPSON',summary})),printers:[{name:'Workshop Konica',driver:'C4065 PS'}]}),
+   importPresets:async(id,mappings)=>{proof.calls.push({id,mappings});return[{name:'A4 stock',printer:'Workshop Konica',reason:'imported'},{name:'A3 stock',printer:'Workshop Konica',reason:'duplicate'}]}
+ };
  proof.api=api;container.render(<main className="mx-auto max-w-[1040px] p-6 text-foreground"><div className="rounded-[var(--ui-radius-lg)] border bg-card p-6"><PrinterSettings key={++proof.key} api={api}/></div></main>);
 }};Object.assign(window,{settingsProof:proof});setLanguage('en');setThemePreference('light');setPerformancePreset('balanced');proof.mount();`
   )
@@ -382,6 +387,73 @@ const proof={calls:[],behavior:'save',release:null,api:null,key:0,setLanguage,se
           reports.push({ language, theme, performance, width, height, ...metrics })
         }
       }
+      await evaluate(() => {
+        window.settingsProof.setLanguage('en')
+        window.settingsProof.setThemePreference('light')
+        window.settingsProof.mount('transfer')
+      })
+      await ready()
+      const clickLabel = (label) =>
+        evaluate((label) => {
+          const button = [...document.querySelectorAll('button')].find((button) =>
+            button.textContent.trim().startsWith(label)
+          )
+          if (!button || button.disabled) throw Error('Missing available button: ' + label)
+          button.click()
+        }, label)
+      await evaluate(() => {
+        const source = document.querySelector('[aria-label="Move presets to another PC"] select')
+        source.value = 'legacy'
+        source.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await clickLabel('Export presets')
+      await wait(() => document.body.textContent.includes('2 presets exported'))
+      assert.deepEqual(await evaluate(() => window.settingsProof.calls.at(-1)), {
+        source: 'legacy'
+      })
+      await clickLabel('Import presets')
+      await wait(() => document.activeElement.textContent === 'Review printer preset import')
+      assert.ok(
+        await evaluate(() =>
+          document.body.textContent.includes('Install the matching printer driver')
+        )
+      )
+      assert.equal(
+        await evaluate(
+          () =>
+            document.querySelectorAll('[aria-label="Move presets to another PC"] select:disabled')
+              .length
+        ),
+        1
+      )
+      await win.webContents
+        .capturePage(undefined, { stayHidden: true })
+        .then((image) => writeFile(join(output, 'preset-transfer-review.png'), image.toPNG()))
+      await clickLabel('Import selected presets')
+      await wait(() => document.body.textContent.includes('1 preset imported'))
+      assert.deepEqual(await evaluate(() => window.settingsProof.calls.at(-1)), {
+        id: 'review',
+        mappings: [{ source: 'Konica C4065', target: 'Workshop Konica' }]
+      })
+      assert.ok(
+        await evaluate(() =>
+          document.body.textContent.includes('A preset with this name already exists')
+        )
+      )
+      await evaluate(() => {
+        window.settingsProof.setLanguage('ar')
+        window.settingsProof.setThemePreference('dark')
+      })
+      win.setContentSize(440, 820)
+      await pause()
+      assert.ok(
+        await evaluate(() => {
+          const panel = document.querySelector('[aria-label="نقل إعدادات الطابعة إلى حاسوب آخر"]')
+          return (
+            document.documentElement.dir === 'rtl' && panel.scrollWidth <= panel.clientWidth + 1
+          )
+        })
+      )
       await writeFile(
         join(output, 'results.json'),
         JSON.stringify(
@@ -394,6 +466,7 @@ const proof={calls:[],behavior:'save',release:null,api:null,key:0,setLanguage,se
             failurePreserved: true,
             busyGuarded: true,
             newPreset: true,
+            presetTransfer: true,
             reports
           },
           null,

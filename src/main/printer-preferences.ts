@@ -1,8 +1,18 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, open, writeFile, rm } from 'node:fs/promises'
+import { writeJsonAtomically } from './atomic-json.js'
 import { PrinterPreferencesStore } from './printer-preferences-store.js'
 import { runPrinterScript } from './printer-driver-runtime.js'
+import {
+  compatiblePresetPrinters,
+  MAX_PRESET_TRANSFER_BYTES,
+  validateDriverPresetBundle,
+  type DriverPresetSource,
+  type DriverPresetTransferOutcome,
+  type DriverPresetTransferReview
+} from '../shared/driver-preset-transfer.js'
 import {
   parsePortableSettings,
   planPrinterTransfer,
@@ -64,25 +74,50 @@ function validateAssignments(
     }
 }
 export async function withPrinterRequest(
-  action: 'Capture' | 'Delete',
-  request: object
+  action: 'Capture' | 'Delete' | 'Export' | 'Review' | 'Import',
+  request: object,
+  script: 'printer-preferences.ps1' | 'printer-preset-transfer.ps1' = 'printer-preferences.ps1'
 ): Promise<string> {
   const folder = await mkdtemp(join(app.getPath('temp'), 'maher-driver-settings-'))
   try {
     const file = join(folder, 'request.json')
     await writeFile(file, JSON.stringify(request))
-    return await runPrinterScript('printer-preferences.ps1', [
-      '-Action',
-      action,
-      '-RequestPath',
-      file
-    ])
+    return await runPrinterScript(script, ['-Action', action, '-RequestPath', file])
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
 }
 let capturing = false
 let printerMutation: Promise<unknown> = Promise.resolve()
+const presetFileType = [{ name: 'App-R printer presets', extensions: ['aprpresets'] }]
+const presetReviews = new WeakMap<
+  BrowserWindow,
+  { review: DriverPresetTransferReview; bundle: ReturnType<typeof validateDriverPresetBundle> }
+>()
+
+async function readPresetFile(path: string): Promise<unknown> {
+  const file = await open(path, 'r')
+  try {
+    const info = await file.stat()
+    if (!info.isFile() || info.size < 1 || info.size > MAX_PRESET_TRANSFER_BYTES) {
+      throw new Error('Choose an App-R preset file smaller than 2 MB.')
+    }
+    const buffer = Buffer.alloc(info.size)
+    let offset = 0
+    while (offset < buffer.length) {
+      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset)
+      if (!bytesRead) throw new Error('The preset file changed while it was being read.')
+      offset += bytesRead
+    }
+    try {
+      return JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, ''))
+    } catch {
+      throw new Error('Choose a valid App-R printer preset file.')
+    }
+  } finally {
+    await file.close()
+  }
+}
 
 function mutatePrinterSettings<T>(work: () => Promise<T>): Promise<T> {
   const next = printerMutation.then(work, work)
@@ -100,6 +135,89 @@ export function registerPrinterPreferenceHandlers(): void {
   ipcMain.handle('printers:get', async (event) => {
     authorize(event)
     return getPrinterSettings()
+  })
+  ipcMain.handle('printers:export-presets', async (event, source: DriverPresetSource) => {
+    const owner = authorize(event)
+    if (source !== 'app-r' && source !== 'legacy') throw new Error('Choose a preset source.')
+    const { bundle: exported, skipped } = JSON.parse(
+      await withPrinterRequest('Export', { source }, 'printer-preset-transfer.ps1')
+    ) as { bundle: { presets: unknown[] }; skipped: DriverPresetTransferOutcome[] }
+    if (!exported.presets.length) return { saved: 0, skipped }
+    const bundle = validateDriverPresetBundle(exported)
+    if (Buffer.byteLength(JSON.stringify(bundle, null, 2)) + 1 > MAX_PRESET_TRANSFER_BYTES)
+      throw new Error('The presets exceed the 2 MB transfer limit.')
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      title: 'Export printer presets',
+      defaultPath: 'My Printer App-R.aprpresets',
+      filters: presetFileType
+    })
+    if (canceled || !filePath) return null
+    if (!filePath.toLowerCase().endsWith('.aprpresets'))
+      throw new Error('Save the file with the .aprpresets extension.')
+    await writeJsonAtomically(filePath, bundle)
+    return { saved: bundle.presets.length, skipped }
+  })
+  ipcMain.handle('printers:review-presets', async (event) => {
+    const owner = authorize(event)
+    presetReviews.delete(owner)
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: 'Import printer presets',
+      properties: ['openFile'],
+      filters: presetFileType
+    })
+    if (canceled || !filePaths[0]) return null
+    const bundle = validateDriverPresetBundle(await readPresetFile(filePaths[0]))
+    let printers: DriverPresetTransferReview['printers']
+    try {
+      const result = await withPrinterRequest('Review', bundle, 'printer-preset-transfer.ps1')
+      printers = JSON.parse(result).printers
+    } catch {
+      throw new Error('The preset file or installed drivers could not be reviewed.')
+    }
+    const review = {
+      id: randomUUID(),
+      presets: bundle.presets.map(({ id, name, printer, driver, summary }) => ({
+        id,
+        name,
+        printer,
+        driver,
+        summary
+      })),
+      printers
+    }
+    presetReviews.set(owner, { review, bundle })
+    return review
+  })
+  ipcMain.handle('printers:import-presets', (event, reviewId: unknown, mappings: unknown) => {
+    const owner = authorize(event)
+    return mutatePrinterSettings(async () => {
+      const pending = presetReviews.get(owner)
+      if (!pending || reviewId !== pending.review.id)
+        throw new Error('Open the preset file again to review it before importing.')
+      if (!Array.isArray(mappings) || mappings.length < 1 || mappings.length > 200)
+        throw new Error('Choose at least one compatible printer.')
+      const drivers = new Map(
+        pending.bundle.presets.map(({ printer, driver }) => [printer, driver])
+      )
+      const targets = new Map<string, string>()
+      for (const mapping of mappings) {
+        const driver = drivers.get(mapping?.source)
+        if (
+          !driver ||
+          targets.has(mapping.source) ||
+          !compatiblePresetPrinters(driver, pending.review.printers).includes(mapping.target)
+        )
+          throw new Error('Choose a compatible printer for each selected queue.')
+        targets.set(mapping.source, mapping.target)
+      }
+      const entries = pending.bundle.presets.flatMap((preset) => {
+        const printer = targets.get(preset.printer)
+        return printer ? [{ preset, printer }] : []
+      })
+      const result = await withPrinterRequest('Import', { entries }, 'printer-preset-transfer.ps1')
+      if (presetReviews.get(owner) === pending) presetReviews.delete(owner)
+      return (JSON.parse(result) as { outcomes: DriverPresetTransferOutcome[] }).outcomes
+    })
   })
   ipcMain.handle('printers:save', async (event, value: unknown) => {
     authorize(event)

@@ -8,6 +8,14 @@ Updating retains the same preset ID and print-option assignments. **New preset**
 creates a separate entry. Missing drivers and presets needing attention stay
 visible; install or recapture their driver settings before using them.
 
+Under **Driver presets → Move presets to another PC**, choose **My Printer App-R**
+or **Original My Printer App** and select **Export presets**. Copy the
+`.aprpresets` file to the other PC and choose **Import presets** in the same
+panel. Select the installed destination queue for each source printer, then
+review the import results. App-R keeps existing presets with the same name.
+The file carries portable Windows print settings. Check the stock, tray and
+finishing after import, and recapture any options the driver keeps private.
+
 Select PDFs, images, or Word documents in Explorer and choose **Show more options >
 Fast Print R**. Explorer launches the small native Windows **FastPrint.exe** directly.
 The app dashboard, Electron, and a browser are not needed to open the dialog or

@@ -1,4 +1,79 @@
 export const printerPreferencesMessages: Record<string, { fr: string; ar: string }> = {
+  'Move presets to another PC': {
+    fr: 'Transférer les préréglages vers un autre PC',
+    ar: 'نقل إعدادات الطابعة إلى حاسوب آخر'
+  },
+  'Export a preset file here, then import it on the PC with the matching Windows printer driver.': {
+    fr: 'Exportez un fichier de préréglages, puis importez-le sur le PC équipé du pilote Windows correspondant.',
+    ar: 'صدّر ملف الإعدادات ثم استورده على الحاسوب الذي يحتوي على برنامج تشغيل الطابعة المطابق.'
+  },
+  'Export presets from': { fr: 'Source des préréglages', ar: 'مصدر الإعدادات' },
+  'Original My Printer App': { fr: 'My Printer App d’origine', ar: 'تطبيق My Printer App الأصلي' },
+  'Export presets': { fr: 'Exporter les préréglages', ar: 'تصدير الإعدادات' },
+  'Import presets': { fr: 'Importer les préréglages', ar: 'استيراد الإعدادات' },
+  'Review printer preset import': {
+    fr: 'Examiner les préréglages à importer',
+    ar: 'مراجعة إعدادات الطابعة قبل الاستيراد'
+  },
+  'Choose the installed printer for each source queue. Existing presets with the same name are kept.':
+    {
+      fr: 'Choisissez une imprimante installée pour chaque file source. Les préréglages portant le même nom sont conservés.',
+      ar: 'اختر طابعة مثبّتة لكل قائمة طباعة مصدر. تبقى الإعدادات الحالية التي تحمل الاسم نفسه.'
+    },
+  'Destination printer': { fr: 'Imprimante de destination', ar: 'الطابعة المستهدفة' },
+  'Install the matching printer driver to import these presets.': {
+    fr: 'Installez le pilote correspondant pour importer ces préréglages.',
+    ar: 'ثبّت برنامج التشغيل المطابق لاستيراد هذه الإعدادات.'
+  },
+  'Import selected presets': {
+    fr: 'Importer les préréglages sélectionnés',
+    ar: 'استيراد الإعدادات المحددة'
+  },
+  'preset exported': { fr: 'préréglage exporté', ar: 'إعداد تم تصديره' },
+  'presets exported': { fr: 'préréglages exportés', ar: 'إعدادات تم تصديرها' },
+  'preset imported': { fr: 'préréglage importé', ar: 'إعداد تم استيراده' },
+  'presets imported': { fr: 'préréglages importés', ar: 'إعدادات تم استيرادها' },
+  'preset in this file': { fr: 'préréglage dans ce fichier', ar: 'إعداد في هذا الملف' },
+  'presets in this file': { fr: 'préréglages dans ce fichier', ar: 'إعدادات في هذا الملف' },
+  Imported: { fr: 'Importé', ar: 'تم الاستيراد' },
+  'No presets could be exported.': {
+    fr: 'Aucun préréglage n’a pu être exporté.',
+    ar: 'تعذّر تصدير أي إعداد.'
+  },
+  'Working on preset transfer…': { fr: 'Transfert des préréglages…', ar: 'جارٍ نقل الإعدادات…' },
+  'The matching printer driver is unavailable.': {
+    fr: 'Le pilote d’imprimante correspondant est indisponible.',
+    ar: 'برنامج تشغيل الطابعة المطابق غير متاح.'
+  },
+  'A preset with this name already exists on this printer.': {
+    fr: 'Un préréglage porte déjà ce nom sur cette imprimante.',
+    ar: 'يوجد إعداد بهذا الاسم على هذه الطابعة بالفعل.'
+  },
+  'The destination driver could not keep these settings.': {
+    fr: 'Le pilote de destination n’a pas pu conserver ces réglages.',
+    ar: 'تعذّر على برنامج التشغيل المستهدف الاحتفاظ بهذه الإعدادات.'
+  },
+  'The driver settings could not be read or saved.': {
+    fr: 'Impossible de lire ou d’enregistrer les réglages du pilote.',
+    ar: 'تعذّرت قراءة إعدادات برنامج التشغيل أو حفظها.'
+  },
+  'Driver-only options may need to be set again. Check stock, tray and finishing before printing.':
+    {
+      fr: 'Certaines options du pilote peuvent nécessiter une nouvelle configuration. Vérifiez le papier, le bac et la finition avant d’imprimer.',
+      ar: 'قد تحتاج إلى ضبط بعض خيارات برنامج التشغيل مجددًا. تحقق من نوع الورق والدرج والتشطيب قبل الطباعة.'
+    },
+  'Choose a valid App-R printer preset file.': {
+    fr: 'Choisissez un fichier de préréglages App-R valide.',
+    ar: 'اختر ملف إعدادات طابعة App-R صالحًا.'
+  },
+  'The preset file or installed drivers could not be reviewed.': {
+    fr: 'Impossible d’examiner le fichier ou les pilotes installés.',
+    ar: 'تعذّرت مراجعة الملف أو برامج التشغيل المثبّتة.'
+  },
+  'The printer preset transfer could not finish.': {
+    fr: 'Le transfert des préréglages n’a pas abouti.',
+    ar: 'تعذّر إكمال نقل إعدادات الطابعة.'
+  },
   'Default ID printer preset': {
     fr: 'Préréglage par défaut pour les cartes d’identité',
     ar: 'إعداد الطابعة الافتراضي لبطاقات الهوية'

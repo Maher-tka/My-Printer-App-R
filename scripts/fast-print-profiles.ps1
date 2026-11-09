@@ -80,7 +80,7 @@ function Get-FastPrintProfileSummary([string]$Printer, [byte[]]$Bytes) {
     return [PSCustomObject]@{ paper=$paper; color=$page.Color; landscape=$page.Landscape; tray=$page.PaperSource.SourceName; trayId=$page.PaperSource.RawKind; duplex=$document.PrinterSettings.Duplex.ToString(); paperWidthMm=($page.PaperSize.Width*0.254); paperHeightMm=($page.PaperSize.Height*0.254); copies=$document.PrinterSettings.Copies }
   } finally { $document.Dispose() }
 }
-function Save-FastPrintProfile([string]$Name, [string]$Printer, [byte[]]$Bytes, [string]$Id = '', [string]$Notes = '', [string]$Directory = (Get-FastPrintProfileDirectory), [switch]$DefaultBypassFaceUp) {
+function Save-FastPrintProfile([string]$Name, [string]$Printer, [byte[]]$Bytes, [string]$Id = '', [string]$Notes = '', [string]$Directory = (Get-FastPrintProfileDirectory), [switch]$DefaultBypassFaceUp, [switch]$CreateOnly) {
   $Name = $Name.Trim()
   if (!$Name -or $Name.Length -gt 100) { throw 'Give this preset a name of 1 to 100 characters.' }
   if ($Notes.Length -gt 1000) { throw 'Keep the stock notes under 1,000 characters.' }
@@ -102,7 +102,7 @@ function Save-FastPrintProfile([string]$Name, [string]$Printer, [byte[]]$Bytes, 
   $temporary = $path + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
   try {
     [IO.File]::WriteAllText($temporary, ($profile | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-    if (Test-Path -LiteralPath $path) { [IO.File]::Replace($temporary, $path, [NullString]::Value) }
+    if (!$CreateOnly -and (Test-Path -LiteralPath $path)) { [IO.File]::Replace($temporary, $path, [NullString]::Value) }
     else { [IO.File]::Move($temporary, $path) }
   } finally { if (Test-Path -LiteralPath $temporary) { [IO.File]::Delete($temporary) } }
   return [PSCustomObject]$profile

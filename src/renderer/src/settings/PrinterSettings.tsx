@@ -4,6 +4,7 @@ import { useLanguage } from '@/i18n/useLanguage'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
+import { DriverPresetTransfer } from './DriverPresetTransfer'
 import {
   Select,
   SelectContent,
@@ -264,6 +265,14 @@ export function PrinterSettings({
                 {t('New preset')}
               </Button>
             </div>
+            {api.presetTransfer && (
+              <DriverPresetTransfer
+                api={api.presetTransfer}
+                disabled={busy}
+                onBusyChange={setBusy}
+                onImported={async () => accept(await api.get())}
+              />
+            )}
             {savedPresets.length ? (
               <div
                 className="max-h-96 space-y-3 overflow-y-auto overscroll-contain"

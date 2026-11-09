@@ -84,6 +84,7 @@ const fullConfig = fullBuild
             'fast-print-icons.ps1',
             'fast-print-profiles.ps1',
             'printer-preferences.ps1',
+            'printer-preset-transfer.ps1',
             'FastPrintDriver.cs'
           ]
         },

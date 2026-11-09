@@ -51,9 +51,13 @@ PDF Tools uses Rust for eligible lossless compression, merge and split. The test
 
 Rust assembles the final cross-reference tables and compressed object streams for generated production PDFs while keeping the rendering library's object bytes intact. The tests exercised both encodings, exact fractional page geometry and layered Cutter output. Rust also writes and synchronizes staged project and export bytes. Electron coordinates destination checks, atomic replacement and project backups.
 
-A normal Electron Booklet export wrote a six-page PDF with native encoding, page imposition and creep. The app saved the source project, created a shop backup and restored a matching project into its own folder. Fast Print, FineCut and print or cut proofs still require workshop validation. Performance measurements on representative artwork and the workshop PC are tracked separately.
+A normal Electron Booklet export wrote a six-page PDF with native encoding, page imposition and creep. The app saved the source project, created a shop backup and restored a matching project into its own folder. Performance measurements on representative artwork and physical output are tracked separately.
 
-The normal Cutter UI exported a complete CG-130AR job folder from a synthetic job. The manifest identified App-R, and the file checks covered the registration marks, separate cut artwork, and exact dimensions of the print PDF. The packaged Fast Print helper enumerated four local Windows printer queues. The workshop printer and cutter were unavailable for physical checks.
+The normal Cutter UI exported a complete CG-130AR job folder from a synthetic job. The manifest identified App-R, and the file checks covered the registration marks, separate cut artwork, and exact dimensions of the print PDF.
+
+The workshop PC ran App-R 0.3.2 after verifying the Setup checksum. The Windows Shell menu model for a synthetic PDF contained one Fast Print entry and one Fast Print R entry. The registered App-R command opened the French native dialog, **Impression rapide R**, in 0.55 seconds. The dialog recognized one page from the synthetic PDF and selected the Konica C4080 PostScript queue with A4 and color. The timing covers window appearance.
+
+Remote desktop input could not activate Cutter Montage on the workshop PC. The workshop Cutter export and Illustrator/FineCut handoff remain unverified. Device and plug-in checks did not find the CG-130AR or FineCut. Physical print and cut proofs remain pending.
 
 A local 60-page synthetic PDF benchmark used seven timed runs after warm-up and verified every fractional page width. Median encoding was 30.15 ms through the existing writer and 20.88 ms through the native path, including object preparation and subprocess overhead. The output sizes were 49,108 and 49,104 bytes. These figures apply to this fixture and PC.
 
