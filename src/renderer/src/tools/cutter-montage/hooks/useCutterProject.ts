@@ -1486,7 +1486,10 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
         setStatus('Preparing native Illustrator layers and print PDF...')
         const request = await createFineCutHandoff(project, sheetIndex)
         const result = await window.printerApp.runtime.prepareFineCutJob(request)
-        if (!result.ok) throw new Error(result.error ?? 'Illustrator handoff failed.')
+        if (!result.ok) {
+          setStatus(result.folderPath ?? '')
+          throw new Error(result.error ?? 'Illustrator handoff failed.')
+        }
         setStatus(
           `Prepared in Illustrator. Use FineCut Plot / Detect Mark on the work PC. No cut sent. Files: ${result.folderPath}`
         )

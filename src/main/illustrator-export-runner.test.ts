@@ -99,6 +99,14 @@ try {
     false,
     'a rejected preflight has no native job to wait for'
   )
+  assert.equal(await isIllustratorJobUnfinished(status, pids), false)
+  await writeFile(pids, String(process.pid))
+  assert.equal(
+    await isIllustratorJobUnfinished(status, pids),
+    true,
+    'a COM call can time out before the script writes its first stage'
+  )
+  await rm(pids)
   await writeFile(status, 'save PDF\n')
   assert.equal(
     await isIllustratorJobUnfinished(status),

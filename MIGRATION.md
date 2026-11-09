@@ -57,7 +57,9 @@ The normal Cutter UI exported a complete CG-130AR job folder from a synthetic jo
 
 The workshop PC ran App-R 0.3.2 after verifying the Setup checksum. The Windows Shell menu model for a synthetic PDF contained one Fast Print entry and one Fast Print R entry. The registered App-R command opened the French native dialog, **Impression rapide R**, in 0.55 seconds. The dialog recognized one page from the synthetic PDF and selected the Konica C4080 PostScript queue with A4 and color. The timing covers window appearance.
 
-Remote desktop input could not activate Cutter Montage on the workshop PC. The workshop Cutter export and Illustrator/FineCut handoff remain unverified. Device and plug-in checks did not find the CG-130AR or FineCut. Physical print and cut proofs remain pending.
+Remote desktop input could not activate Cutter Montage on the workshop PC. The workshop device and plug-in checks did not find the CG-130AR or FineCut. App-R 0.3.4 reused the Illustrator readiness check for FineCut preparation and verified the local native AI and CS6 PDF on a synthetic 185 × 500 mm sheet. Workshop mark detection and physical print, fold and cut proofs remain pending.
+
+The packaged Fast Print R helper opened an eight-page synthetic PDF and prepared its headless preview in 816 ms on this PC using Microsoft Print to PDF. Navigating the eight pages took 1,193 ms and 200 selection changes caused zero recompositions. Representative workshop artwork and a Konica timing run remain pending.
 
 A local 60-page synthetic PDF benchmark used seven timed runs after warm-up and verified every fractional page width. Median encoding was 30.15 ms through the existing writer and 20.88 ms through the native path, including object preparation and subprocess overhead. The output sizes were 49,108 and 49,104 bytes. These figures apply to this fixture and PC.
 

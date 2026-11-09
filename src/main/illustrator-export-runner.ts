@@ -3,6 +3,8 @@ import { promisify } from 'node:util'
 import { readFile, writeFile } from 'node:fs/promises'
 
 const execute = promisify(execFile)
+let running = false
+let unfinishedJob: { statusPath: string; processPath: string } | undefined
 export const ILLUSTRATOR_EXPORT_TIMEOUT_MS = 180_000
 export const ILLUSTRATOR_EXPORT_MESSAGES = {
   notRunning: 'Open Adobe Illustrator, close its startup dialogs, then export again.',
@@ -118,48 +120,69 @@ export async function isIllustratorJobUnfinished(
   statusPath: string,
   processPath?: string
 ): Promise<boolean> {
+  let started = false
   try {
     const phase = (await readFile(statusPath, 'utf8')).trim().split(/\r?\n/)[0]
     if (phase === 'complete' || phase === 'error') return false
-    if (processPath) {
-      let processRecord: string
-      try {
-        processRecord = await readFile(processPath, 'utf8')
-      } catch {
-        return true
-      }
-      const pids = processRecord.trim().split(/\s+/).map(Number)
-      if (pids.length && pids.every((pid) => Number.isSafeInteger(pid) && pid > 0)) {
-        return pids.some((pid) => {
-          try {
-            process.kill(pid, 0)
-            return true
-          } catch (error) {
-            return (error as NodeJS.ErrnoException).code !== 'ESRCH'
-          }
-        })
-      }
-    }
-    return true
+    started = true
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return true
   }
+  if (!processPath) return started
+  let processRecord: string
+  try {
+    processRecord = await readFile(processPath, 'utf8')
+  } catch (error) {
+    return started || (error as NodeJS.ErrnoException).code !== 'ENOENT'
+  }
+  const pids = processRecord.trim().split(/\s+/).map(Number)
+  if (pids.some((pid) => !Number.isSafeInteger(pid) || pid <= 0)) return true
+  return pids.some((pid) => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+    }
+  })
+}
+
+export async function isIllustratorExportBusy(): Promise<boolean> {
+  return (
+    running ||
+    Boolean(
+      unfinishedJob &&
+      (await isIllustratorJobUnfinished(unfinishedJob.statusPath, unfinishedJob.processPath))
+    )
+  )
 }
 
 export async function runIllustratorPdfScript(
   jsxPath: string,
-  runnerPath: string
+  runnerPath: string,
+  statusPath?: string
 ): Promise<string> {
-  // Windows PowerShell 5 needs the BOM to preserve non-ASCII user-data paths.
-  await writeFile(
-    runnerPath,
-    '\uFEFF' + createIllustratorExportPowerShell(jsxPath, runnerPath + '.process'),
-    'utf8'
-  )
-  const { stdout } = await execute(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', runnerPath],
-    { windowsHide: true, timeout: ILLUSTRATOR_EXPORT_TIMEOUT_MS, maxBuffer: 1024 * 1024 }
-  )
-  return stdout.trim()
+  if ((await isIllustratorExportBusy()) || running) throw new Error('ILLUSTRATOR_BUSY')
+  running = true
+  unfinishedJob = undefined
+  const processPath = runnerPath + '.process'
+  try {
+    // Windows PowerShell 5 needs the BOM to preserve non-ASCII user-data paths.
+    await writeFile(
+      runnerPath,
+      '\uFEFF' + createIllustratorExportPowerShell(jsxPath, processPath),
+      'utf8'
+    )
+    const { stdout } = await execute(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', runnerPath],
+      { windowsHide: true, timeout: ILLUSTRATOR_EXPORT_TIMEOUT_MS, maxBuffer: 1024 * 1024 }
+    )
+    return stdout.trim()
+  } catch (error) {
+    if (statusPath && isIllustratorExportTimeout(error)) unfinishedJob = { statusPath, processPath }
+    throw error
+  } finally {
+    running = false
+  }
 }

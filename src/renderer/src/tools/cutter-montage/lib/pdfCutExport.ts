@@ -139,11 +139,23 @@ export async function exportCutterPdf(project: CutterProject): Promise<CutterExp
     beginPdfLayer(page, pdfLayers.artwork)
     if (exportSemantics.isCustomerPreview) {
       const font = await pdf.embedFont(StandardFonts.HelveticaBold)
-      page.drawText('CUSTOMER PREVIEW - NOT FOR PRODUCTION CUTTING', {
-        x: cmToPoints(sheetProject.sheet.widthCm * 0.18),
-        y: cmToPoints(sheetProject.sheet.heightCm * 0.5),
-        size: 18,
-        rotate: degrees(22),
+      const label = 'CUSTOMER PREVIEW - NOT FOR PRODUCTION CUTTING'
+      const angle = 22
+      const radians = (angle * Math.PI) / 180
+      const cosine = Math.cos(radians)
+      const sine = Math.sin(radians)
+      const width = font.widthOfTextAtSize(label, 1)
+      const height = font.heightAtSize(1, { descender: false })
+      const size = Math.min(
+        18,
+        (page.getWidth() * 0.84) / (width * cosine + height * sine),
+        (page.getHeight() * 0.84) / (width * sine + height * cosine)
+      )
+      page.drawText(label, {
+        x: (page.getWidth() - size * (width * cosine - height * sine)) / 2,
+        y: (page.getHeight() - size * (width * sine + height * cosine)) / 2,
+        size,
+        rotate: degrees(angle),
         color: rgb(0.75, 0.08, 0.08),
         opacity: 0.38,
         font

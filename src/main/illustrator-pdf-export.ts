@@ -1,12 +1,11 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { mkdir, writeFile, stat, readFile } from 'node:fs/promises'
 import { verifyCs6IllustratorPdf } from './illustrator-pdf-compatibility.js'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
   getIllustratorExportErrorMessage,
-  isIllustratorExportTimeout,
-  isIllustratorJobUnfinished,
+  isIllustratorExportBusy,
   ILLUSTRATOR_EXPORT_MESSAGES,
   runIllustratorPdfScript
 } from './illustrator-export-runner.js'
@@ -24,19 +23,6 @@ import {
 } from './illustrator-pdf-script.js'
 
 let pending = false
-let unfinishedJob: string | undefined
-async function hasUnfinishedJob(): Promise<boolean> {
-  if (!unfinishedJob) return false
-  if (
-    await isIllustratorJobUnfinished(
-      unfinishedJob,
-      join(dirname(unfinishedJob), 'run-export.ps1.process')
-    )
-  )
-    return true
-  unfinishedJob = undefined
-  return false
-}
 export async function exportIllustratorPdf(
   request: unknown,
   owner: BrowserWindow | null
@@ -53,7 +39,7 @@ export async function exportIllustratorPdf(
         'Select one vinyl sheet with artwork, cutting paths, four corner marks and one direction arrow.'
     }
   if (pending) return { ok: false, error: 'An Illustrator PDF export is already running.' }
-  if (await hasUnfinishedJob()) return { ok: false, error: ILLUSTRATOR_EXPORT_MESSAGES.busy }
+  if (await isIllustratorExportBusy()) return { ok: false, error: ILLUSTRATOR_EXPORT_MESSAGES.busy }
   if (pending) return { ok: false, error: 'An Illustrator PDF export is already running.' }
   pending = true
   try {
@@ -93,7 +79,7 @@ export async function exportIllustratorPdfBatch(
       error: 'Invalid PDF sheet batch. Export up to 100 unique sheets at a time.'
     }
   if (pending) return { ok: false, error: 'An Illustrator PDF export is already running.' }
-  if (await hasUnfinishedJob()) return { ok: false, error: ILLUSTRATOR_EXPORT_MESSAGES.busy }
+  if (await isIllustratorExportBusy()) return { ok: false, error: ILLUSTRATOR_EXPORT_MESSAGES.busy }
   if (pending) return { ok: false, error: 'An Illustrator PDF export is already running.' }
   pending = true
   let folderPath: string | undefined
@@ -161,12 +147,10 @@ async function saveVerifiedSheet(
     'utf8'
   )
   try {
-    await runIllustratorPdfScript(scriptPath, join(folder, 'run-export.ps1'))
+    await runIllustratorPdfScript(scriptPath, join(folder, 'run-export.ps1'), statusPath)
     if (!(await stat(destination)).size) throw new Error('Illustrator wrote an empty PDF.')
     await verifyCs6IllustratorPdf(await readFile(destination))
   } catch (error) {
-    if (isIllustratorExportTimeout(error) && (await isIllustratorJobUnfinished(statusPath)))
-      unfinishedJob = statusPath
     const failure = error as Error & {
       stderr?: string
       stdout?: string

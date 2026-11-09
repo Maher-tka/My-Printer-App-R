@@ -31,7 +31,7 @@ const path = (name: string) => ({ name, typename: 'PathItem', parent: null as un
 const groups: any[] = ['Artwork', 'CutContour', 'RegistrationMarks'].map((name) => {
   const group: any = {
     name,
-    pageItems: [],
+    pageItems: name === 'Artwork' ? [{ typename: 'RasterItem' }] : [],
     move(layer: any) {
       group.parent = layer
       layer.pageItems.push(group)
@@ -39,13 +39,16 @@ const groups: any[] = ['Artwork', 'CutContour', 'RegistrationMarks'].map((name) 
   }
   if (name !== 'Artwork') {
     group.pageItems =
-      name === 'CutContour' ? [path('knife')] : [path('MimakiFCRMDir'), path('MimakiFCRM-top-left')]
+      name === 'CutContour'
+        ? [path('knife')]
+        : [path('MimakiFCRMDir'), ...Array.from({ length: 4 }, (_, index) => path(`mark-${index}`))]
     group.pageItems.forEach((p: any) => (p.parent = group))
   }
   return group
 })
 const saves: any[] = []
 const copies: any[] = []
+const stages: string[] = []
 const spots: any[] = []
 Object.assign(spots, {
   getByName(name: string) {
@@ -76,11 +79,14 @@ const app = {
   redraw() {}
 }
 const result = runInNewContext(
-  createIllustratorCutScript('input.svg', 'output.ai', 'output.pdf', 120, 105),
+  createIllustratorCutScript('input.svg', 'output.ai', 'output.pdf', 120, 105, 'status.txt'),
   {
     app,
     File: function (this: any, path: string) {
       this.path = path
+      this.open = () => true
+      this.write = (text: string) => stages.push(text.trim())
+      this.close = () => undefined
       this.copy = (destination: string) => {
         copies.push({ source: path, destination })
         return true
@@ -99,6 +105,7 @@ const result = runInNewContext(
   }
 )
 assert.match(result, /No device job was sent/)
+assert.deepEqual(stages, ['open layout', 'prepare layers', 'save PDF', 'save AI', 'complete'])
 assert.equal(oldLayer.removed, true)
 assert.deepEqual(
   layers.slice(1).map((layer) => layer.name),

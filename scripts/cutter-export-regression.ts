@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { DEFAULT_CUTTER_SHEET } from '../src/renderer/src/tools/cutter-montage/lib/cutterLayout.js'
 import { createCutlineFromArtworkBounds } from '../src/renderer/src/tools/cutter-montage/lib/cutlineValidation.js'
 import { exportCutterPdf } from '../src/renderer/src/tools/cutter-montage/lib/pdfCutExport.js'
@@ -74,6 +75,32 @@ for (const [index, page] of pdf.getPages().entries()) {
     1,
     'each layout contains one vector cut contour'
   )
+}
+
+const narrowPreview = getProductionSheetProject(project, 0)
+const preview = await exportCutterPdf({
+  ...narrowPreview,
+  exportSettings: { ...narrowPreview.exportSettings, mode: 'customer-preview' }
+})
+const previewTask = getDocument({
+  data: new Uint8Array(await preview.blob.arrayBuffer()),
+  useSystemFonts: true
+})
+const previewDoc = await previewTask.promise
+try {
+  const page = await previewDoc.getPage(1)
+  const content = await page.getTextContent()
+  const warning = content.items.find(
+    (item) => 'str' in item && item.str === 'CUSTOMER PREVIEW - NOT FOR PRODUCTION CUTTING'
+  )
+  assert.ok(warning && 'transform' in warning, 'preview contains the full cutting warning')
+  const [a, b, , , x, y] = warning.transform
+  const scale = Math.hypot(a, b)
+  const viewport = page.getViewport({ scale: 1 })
+  assert.ok(x > 0 && x + (warning.width * a) / scale < viewport.width)
+  assert.ok(y > 0 && y + (warning.width * b) / scale + warning.height < viewport.height)
+} finally {
+  await previewTask.destroy()
 }
 for (const [sheetIndex, expected, excluded, expectedWidthMm] of [
   [0, 'layout-first', 'layout-second', 95],
