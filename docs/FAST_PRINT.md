@@ -1,4 +1,4 @@
-# Explorer Fast Print
+# Explorer Fast Print R
 
 In the app's **Settings > Printing settings**, **Driver presets** shows saved
 presets from every printer in a visible list, with paper, color, duplex and tray
@@ -9,7 +9,7 @@ creates a separate entry. Missing drivers and presets needing attention stay
 visible; install or recapture their driver settings before using them.
 
 Select PDFs, images, or Word documents in Explorer and choose **Show more options >
-Fast Print**. Explorer launches the small native Windows **FastPrint.exe** directly.
+Fast Print R**. Explorer launches the small native Windows **FastPrint.exe** directly.
 The app dashboard, Electron, and a browser are not needed to open the dialog or
 show ordinary PDF/image previews. A legacy Electron command delegates to the same native helper.
 

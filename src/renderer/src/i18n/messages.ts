@@ -90,7 +90,6 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Ces cartes ne tiennent pas à 9 cm. Réduisez le nombre ou choisissez un papier plus grand.',
     ar: 'لا تتسع الورقة لهذه البطاقات بعرض 9 سم. قلّل العدد أو اختر ورقًا أكبر.'
   },
-  'Fast Print': { fr: 'Impression rapide', ar: 'الطباعة السريعة' },
   'ID edits restored.': {
     fr: 'Modifications de la carte restaurées.',
     ar: 'تمت استعادة تعديلات البطاقة.'
@@ -148,9 +147,9 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     ar: 'افتح أداة متاحة قبل استيراد الملفات.'
   },
   'ID card — 9 cm': { fr: 'Carte d’identité — 9 cm', ar: 'بطاقة هوية — 9 سم' },
-  'Fast Print — print the back': {
-    fr: 'Impression rapide — imprimer le verso',
-    ar: 'الطباعة السريعة — طباعة الظهر'
+  'Fast Print R — print the back': {
+    fr: 'Impression rapide R — imprimer le verso',
+    ar: 'الطباعة السريعة R — طباعة الظهر'
   },
   'Wait for the front side to finish printing. Reinsert the same sheet using your printer’s manual-duplex feed direction, then click OK to print the back. Cancel leaves the back unprinted.':
     {

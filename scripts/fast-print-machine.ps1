@@ -39,8 +39,8 @@ if ($Action -eq 'Install') {
   $registeredLibrary=Join-Path (Split-Path $selectionLibrary -Parent) ('fast-print-selection-'+$hash+'.dll')
   if (!(Test-Path -LiteralPath $registeredLibrary)) { Copy-Item -LiteralPath $selectionLibrary -Destination $registeredLibrary }
   $registry.DeleteSubKeyTree('Software\Classes\*\shell\MaherTkaAppR.FastPrint',$false)
-  Set-Value $path '' 'Fast Print (App-R)'
-  Set-Value $path 'MUIVerb' 'Fast Print (App-R)'
+  Set-Value $path '' 'Fast Print R'
+  Set-Value $path 'MUIVerb' 'Fast Print R'
   Set-Value $path 'Icon' ($Executable+',0')
   Set-Value $path 'Position' 'Top'
   Set-Value $path 'MultiSelectModel' 'Player'
@@ -59,4 +59,4 @@ if ($Action -eq 'Install') {
 $registry.DeleteSubKeyTree('Software\Classes\*\shell\MaherTkaAppR.FastPrint.MachineTest',$false)
 Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class FastPrintMachineNotify{[DllImport("shell32.dll")]public static extern void SHChangeNotify(uint e,uint f,IntPtr a,IntPtr b);}'
 [FastPrintMachineNotify]::SHChangeNotify(0x08000000,0,[IntPtr]::Zero,[IntPtr]::Zero)
-Write-Output "Machine-wide Fast Print $($Action.ToLower()) complete."
+Write-Output "Machine-wide Fast Print R $($Action.ToLower()) complete."

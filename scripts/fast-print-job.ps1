@@ -140,7 +140,7 @@ try {
   if ($manualIdDuplex) {
     Add-Type -AssemblyName System.Windows.Forms
     $promptMessage = 'Wait for the front side to finish printing. Reinsert the same sheet using your printer''s manual-duplex feed direction, then click OK to print the back. Cancel leaves the back unprinted.'
-    $promptTitle = 'Fast Print - print the back'
+    $promptTitle = 'Fast Print R - print the back'
     $promptOptions = [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
     if ($job.manualDuplexPrompt) {
       $promptMessage = [string]$job.manualDuplexPrompt.message

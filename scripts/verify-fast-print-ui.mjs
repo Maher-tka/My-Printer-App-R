@@ -34,7 +34,8 @@ await sharp({ create: { width: 1600, height: 900, channels: 3, background: '#b99
 const selection = join(output, 'selection.json')
 await writeFile(selection, JSON.stringify({ version: 1, files: [pdf, photo] }))
 const reports = []
-for (const language of ['en', 'fr', 'ar']) {
+const expectedTitles = { en: 'Fast Print R', fr: 'Impression rapide R', ar: 'الطباعة السريعة R' }
+for (const [language, expectedTitle] of Object.entries(expectedTitles)) {
   const folder = join(output, language)
   await mkdir(folder, { recursive: true })
   const env = {
@@ -72,6 +73,7 @@ for (const language of ['en', 'fr', 'ar']) {
   assert.equal(await readFile(join(folder, 'error.txt'), 'utf8').catch(() => ''), '')
   const report = JSON.parse(await readFile(join(folder, 'result.json'), 'utf8'))
   assert.equal(report.headless, true)
+  assert.equal(report.windowTitle, expectedTitle)
   assert.equal(report.pdfCacheBounded, true)
   assert.equal(report.quickLayoutsAccessible, true)
   assert.equal(report.keyboardLayoutNavigation, true)

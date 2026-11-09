@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { FAST_PRINT_PRODUCT_NAME } from '../shared/app-identity.js'
 import { nativePrintSession, parseNativePrintRequest } from '../shared/fast-print-native.js'
 import { loadIdDraft, saveIdDraft, validateIdDraft } from './fast-print-id-draft.js'
 import { LastFastPrintPrinter } from './fast-print-last-printer.js'
@@ -159,11 +160,11 @@ export async function runFastPrintCommand(): Promise<void> {
       if (!args.includes('--fast-print-quiet') && !process.env.FAST_PRINT_NONINTERACTIVE) {
         await dialog.showMessageBox({
           type: 'info',
-          title: 'Fast Print',
+          title: FAST_PRINT_PRODUCT_NAME,
           message: output,
           detail: remove
             ? 'The Explorer menu has been removed.'
-            : 'Right-click a PDF, PNG, JPEG, or GIF file → Show more options → Fast Print. Choose your printer, options, and saved presets in the Fast Print window, then click Print.'
+            : `Right-click a PDF, PNG, JPEG, or GIF file → Show more options → ${FAST_PRINT_PRODUCT_NAME}. Choose your printer, options, and saved presets, then click Print.`
         })
       }
     } else {
@@ -187,7 +188,7 @@ export async function runFastPrintCommand(): Promise<void> {
     if (!args.includes('--fast-print-quiet') && !process.env.FAST_PRINT_NONINTERACTIVE) {
       await dialog.showMessageBox({
         type: 'error',
-        title: 'Fast Print could not finish',
+        title: `${FAST_PRINT_PRODUCT_NAME} could not finish`,
         message,
         detail: 'If submission had already started, check the Windows print queue before retrying.'
       })
@@ -449,7 +450,7 @@ async function runJob(
     minHeight: preset.mode === 'id-card' ? 600 : undefined,
     resizable: preset.mode === 'id-card',
     autoHideMenuBar: true,
-    title: 'Fast Print',
+    title: FAST_PRINT_PRODUCT_NAME,
     backgroundColor: jobOptions.appearance === 'dark' ? '#101f23' : '#f5f7fb',
     show: false,
     webPreferences: {

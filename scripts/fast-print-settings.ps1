@@ -23,7 +23,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $script:fpState = @{ id=''; bytes=$null; fingerprint=''; loading=$false; changed=$false }
 $script:fpIconMenus = @{}
 $form = [Windows.Forms.Form]::new()
-$form.Text = 'Fast Print - Printer presets'
+$form.Text = 'Fast Print R - Printer presets'
 $form.Size = [Drawing.Size]::new(950,710)
 $form.MinimumSize = $form.Size
 $form.StartPosition = 'CenterScreen'
@@ -42,7 +42,7 @@ function Add-Button([string]$Text,[int]$X,[int]$Y,[int]$Width) {
   $form.Controls.Add($button); return $button
 }
 function Show-FastPrintError($Failure) {
-  [Windows.Forms.MessageBox]::Show($form, $Failure.Exception.Message, 'Fast Print', 'OK', 'Error') | Out-Null
+  [Windows.Forms.MessageBox]::Show($form, $Failure.Exception.Message, 'Fast Print R', 'OK', 'Error') | Out-Null
 }
 
 $title=Add-Label 'Printer presets' 24 20 700 36

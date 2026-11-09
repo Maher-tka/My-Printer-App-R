@@ -106,7 +106,7 @@ public:
     HRESULT hr;
     try{hr=launch(data);}catch(...){hr=E_OUTOFMEMORY;}
     if(effect)*effect=SUCCEEDED(hr)?DROPEFFECT_COPY:DROPEFFECT_NONE;
-    if(FAILED(hr))MessageBoxW(nullptr,L"Fast Print could not receive the selected documents. Select up to 1,000 files, or repair the Fast Print installation.",L"Fast Print",MB_OK|MB_ICONERROR);
+    if(FAILED(hr))MessageBoxW(nullptr,L"Fast Print R could not receive the selected documents. Select up to 1,000 files, or repair the Fast Print R installation.",L"Fast Print R",MB_OK|MB_ICONERROR);
     return hr;
   }
 };

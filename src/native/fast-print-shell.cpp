@@ -107,7 +107,7 @@ public:
   ULONG STDMETHODCALLTYPE Release() override { ULONG n = --references; if (!n) delete this; return n; }
   HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, PWSTR* title) override {
     const auto label = value(path, L"MUIVerb");
-    return SHStrDupW(label.empty() ? L"Fast Print" : label.c_str(), title);
+    return SHStrDupW(label.empty() ? L"Fast Print R" : label.c_str(), title);
   }
   HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, PWSTR* icon) override {
     if (!icon) return E_POINTER; *icon = nullptr;
@@ -231,7 +231,7 @@ public:
     if (FAILED(hr)) { DestroyMenu(submenu); return hr; }
     MENUITEMINFOW info{sizeof(info)};
     info.fMask = MIIM_STRING | MIIM_SUBMENU;
-    info.dwTypeData = const_cast<LPWSTR>(L"Fast Print");
+    info.dwTypeData = const_cast<LPWSTR>(L"Fast Print R");
     info.hSubMenu = submenu;
     if (!InsertMenuItemW(menu, index, TRUE, &info)) { DestroyMenu(submenu); return HRESULT_FROM_WIN32(GetLastError()); }
     diagnostic("Menu commands added", static_cast<long>(actions.size())); return MAKE_HRESULT(SEVERITY_SUCCESS, 0, static_cast<USHORT>(actions.size()));
@@ -250,7 +250,7 @@ public:
     array->Release(); return hr;
   }
   HRESULT STDMETHODCALLTYPE GetCommandString(UINT_PTR, UINT type, UINT*, LPSTR text, UINT size) override {
-    if (type == GCS_HELPTEXTW) return StringCchCopyW(reinterpret_cast<LPWSTR>(text), size, L"Print with the selected Fast Print preset");
+    if (type == GCS_HELPTEXTW) return StringCchCopyW(reinterpret_cast<LPWSTR>(text), size, L"Print with the selected Fast Print R preset");
     return E_NOTIMPL;
   }
 };

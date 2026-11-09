@@ -82,7 +82,7 @@ internal sealed class PresetOrderDialog : Form {
     var moves=new PrintFlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(0,8,0,0),WrapContents=false};
     Configure(Up,translate("Move up"),delegate{MoveSelected(-1);});Configure(Down,translate("Move down"),delegate{MoveSelected(1);});moves.Controls.Add(Up);moves.Controls.Add(Down);root.Controls.Add(moves,0,2);
     var actions=new PrintFlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
-    Configure(SaveButton,translate("Save"),delegate{try{SaveOrder();}catch(Exception error){MessageBox.Show(this,translate(error.Message),translate("Fast Print"),MessageBoxButtons.OK,MessageBoxIcon.Error);}});
+    Configure(SaveButton,translate("Save"),delegate{try{SaveOrder();}catch(Exception error){MessageBox.Show(this,translate(error.Message),translate(NativePrint.DisplayName),MessageBoxButtons.OK,MessageBoxIcon.Error);}});
     var cancel=new PrintButtonControl{Quiet=true,DialogResult=DialogResult.Cancel};Configure(cancel,translate("Cancel"),delegate{Close();});actions.Controls.Add(SaveButton);actions.Controls.Add(cancel);root.Controls.Add(actions,0,3);
     AcceptButton=SaveButton;CancelButton=cancel;PrintTheme.Apply(this);
     Presets.SelectedIndex=Presets.Items.Count==0?-1:Math.Max(0,Presets.Items.Cast<Entry>().ToList().FindIndex(item=>item.Id==selected));UpdateButtons();

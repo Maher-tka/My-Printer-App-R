@@ -37,7 +37,7 @@
     { "name": "Validation", "units": [
       { "name": "Performance baselines", "status": "in-progress", "note": "Local Cutter geometry and a 60-page fractional-layout PDF encoding benchmark are documented. Representative workshop artwork and low-end PC timing still need that machine.", "evidence": ["scripts/benchmark-cutter.ts", "MIGRATION.md"] },
       { "name": "Cross-language comparison", "status": "converted", "note": "Repeatable comparisons cover cutter contours and placement, booklet imposition and creep, card, hardcover and sequential layout, PDF writing and staged file bytes. Physical proofs are tracked separately.", "evidence": ["scripts/rust-layout-parity.test.ts", "scripts/rust-booklet-pdf-parity.test.ts", "scripts/rust-generated-pdf.test.ts", "scripts/rust-project-storage.test.ts"] },
-      { "name": "Production proofs", "status": "in-progress", "note": "Generated Cutter, Mimaki Job Folder and Booklet file proofs passed. Physical print, fold and cut verification remain pending because the workshop PC is unavailable.", "evidence": ["MIGRATION.md", "scripts/cutter-export-regression.ts", "scripts/rust-booklet-pdf-parity.test.ts"] }
+      { "name": "Production proofs", "status": "in-progress", "note": "Generated Cutter, Mimaki Job Folder and Booklet file proofs passed. Physical print, fold and cut verification remain pending on the workshop setup.", "evidence": ["MIGRATION.md", "scripts/cutter-export-regression.ts", "scripts/rust-booklet-pdf-parity.test.ts"] }
     ] }
   ]
 }

@@ -54,7 +54,7 @@ function Remove-Menu {
   $classes.DeleteSubKeyTree("Software\Classes\CLSID\$handlerId", $false)
 }
 
-if ($Action -eq 'Remove') { Remove-Menu; Write-Output 'Fast Print removed.'; exit 0 }
+if ($Action -eq 'Remove') { Remove-Menu; Write-Output 'Fast Print R removed.'; exit 0 }
 
 $printers = @(foreach ($name in [System.Drawing.Printing.PrinterSettings]::InstalledPrinters) {
   $settings = [System.Drawing.Printing.PrinterSettings]::new()
@@ -100,7 +100,7 @@ $path='Software\Classes\*\shell\MaherTkaAppR.FastPrint.Native'
 # entry for this user without modifying the installed release or its settings.
 Set-MenuValue 'Software\Classes\*\shell\MaherTkaAppR.FastPrint' 'LegacyDisable' ''
 Set-MenuValue 'Software\Classes\*\shell\MaherTkaAppR.FastPrint' 'ProgrammaticAccessOnly' ''
-Set-MenuValue $path 'MUIVerb' 'Fast Print (App-R)'
+Set-MenuValue $path 'MUIVerb' 'Fast Print R'
 Set-MenuValue $path 'Icon' ($Executable + ',0')
 Set-MenuValue $path 'Position' 'Top'
 Set-MenuValue $path 'MultiSelectModel' 'Player'
@@ -117,4 +117,4 @@ finally { $settingsKey.Dispose() }
 # Tell Explorer to invalidate its association cache without restarting it.
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class FastPrintShell { [DllImport("shell32.dll")] public static extern void SHChangeNotify(uint e, uint f, IntPtr a, IntPtr b); }'
 [FastPrintShell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
-Write-Output "Fast Print installed for $index printers."
+Write-Output "Fast Print R installed for $index printers."

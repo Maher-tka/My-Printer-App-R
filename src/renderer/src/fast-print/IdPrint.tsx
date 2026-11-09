@@ -315,7 +315,7 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
         duplex,
         idsPerSheet: count,
         manualDuplexPrompt: {
-          title: t('Fast Print — print the back'),
+          title: t('Fast Print R — print the back'),
           message: t(
             'Wait for the front side to finish printing. Reinsert the same sheet using your printer’s manual-duplex feed direction, then click OK to print the back. Cancel leaves the back unprinted.'
           ),

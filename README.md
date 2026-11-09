@@ -19,4 +19,4 @@ Install project dependencies with `npm ci`. Windows x64 packaging uses the insta
 - `npm run test:rust:pdf` verifies lossless compression, merge, split and native generated PDF encoding.
 - `npm run test:rust:storage` verifies Rust file staging, project backups and failure recovery.
 
-The first App-R distribution uses manual updates. Use the **Fast Print (App-R)** Explorer entry for the App-R installation. See the [migration tracker](docs/migration-progress.html) for the Rust conversion status.
+App-R uses manual updates. In Explorer, choose **Show more options → Fast Print R** to open the App-R print dialog. See the [migration tracker](docs/migration-progress.html) for the Rust conversion status.

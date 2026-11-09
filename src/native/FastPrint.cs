@@ -19,8 +19,12 @@ using Windows.Data.Pdf;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
+[assembly: System.Reflection.AssemblyTitle(NativePrint.DisplayName)]
+[assembly: System.Reflection.AssemblyProduct(NativePrint.DisplayName)]
+
 // Explorer starts this executable directly. No Electron, dashboard, or printing on open.
 internal static class NativePrint {
+  internal const string DisplayName = "Fast Print R";
   internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
   internal static readonly Stopwatch Clock = Stopwatch.StartNew();
   internal static string VerificationSettingsRoot;
@@ -97,7 +101,7 @@ internal static class NativePrint {
     } catch (Exception error) {
       int verify=Array.IndexOf(args,"--verify-polaroid");if(verify<0)verify=Array.IndexOf(args,"--verify-paint");if(verify<0)verify=Array.IndexOf(args,"--verify-audit");if(verify<0)verify=Array.IndexOf(args,"--verify-id");if(verify<0)verify=Array.IndexOf(args,"--verify-counts");if(verify>=0&&verify+1<args.Length){Directory.CreateDirectory(args[verify+1]);File.WriteAllText(Path.Combine(args[verify+1],"error.txt"),error.ToString());return 1;}
       if(args.Length>0 && args[0]=="--convert-docx")Console.Error.WriteLine(error.Message);
-      else MessageBox.Show(error.Message, "Fast Print", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1;
+      else MessageBox.Show(error.Message, DisplayName, MessageBoxButtons.OK, MessageBoxIcon.Error); return 1;
     }
   }
   internal static string Quote(string value) {
@@ -339,7 +343,7 @@ internal sealed class PrintWindow : Form {
   Task<PageInventory> inventoryTask;string inventoryKey,fileLabelKey;int summaryGeneration;
   long firstPaint, printerReady, previewReady,sourcePreviewReady;
   readonly Dictionary<string, string[]> translations = new Dictionary<string, string[]> {
-    {"Fast Print", new[]{"Impression rapide","الطباعة السريعة"}}, {"Printer",new[]{"Imprimante","الطابعة"}}, {"Paper size",new[]{"Format du papier","مقاس الورق"}},
+    {NativePrint.DisplayName, new[]{"Impression rapide R","الطباعة السريعة R"}}, {"Printer",new[]{"Imprimante","الطابعة"}}, {"Paper size",new[]{"Format du papier","مقاس الورق"}},
     {"Quality",new[]{"Qualité","الجودة"}}, {"Color",new[]{"Couleur","ألوان"}}, {"Black & white",new[]{"Noir et blanc","أبيض وأسود"}}, {"Saved preset",new[]{"Préréglage enregistré","الإعداد المحفوظ"}},
     {"Automatic",new[]{"Automatique","تلقائي"}}, {"Portrait",new[]{"Portrait","عمودي"}}, {"Landscape",new[]{"Paysage","أفقي"}}, {"Orientation",new[]{"Orientation","الاتجاه"}},
     {"Full page",new[]{"Pleine page","صفحة كاملة"}}, {"2 pages per sheet",new[]{"2 pages par feuille","صفحتان لكل ورقة"}}, {"4 pages per sheet",new[]{"4 pages par feuille","4 صفحات لكل ورقة"}},
@@ -479,7 +483,7 @@ internal sealed class PrintWindow : Form {
       object pageTurns;if(args.Initial.TryGetValue("pageRotations",out pageTurns)){var values=pageTurns as System.Collections.IEnumerable;if(values==null)throw new InvalidOperationException("Invalid Fast Print page rotations.");foreach(object entry in values){var item=entry as Dictionary<string,object>;int file,page,turns;if(item==null||!int.TryParse(NativePrint.Text(item,"file"),out file)||file<0||file>=args.Files.Count||!int.TryParse(NativePrint.Text(item,"page"),out page)||page<0||page==int.MaxValue||!int.TryParse(NativePrint.Text(item,"turns"),out turns)||turns<0||turns>3||pageRotations.Count>=2000||pageRotations.ContainsKey(Tuple.Create(file,page)))throw new InvalidOperationException("Invalid Fast Print page rotations.");pageRotations.Add(Tuple.Create(file,page),turns);}}
     }
     fill.Checked=generalFill;
-    Text = L("Fast Print"); Font = new Font("Segoe UI", 9.75f); StartPosition = FormStartPosition.Manual;
+    Text = L(NativePrint.DisplayName); Font = new Font("Segoe UI", 9.75f); StartPosition = FormStartPosition.Manual;
     ClientSize = new Size(1100, 704); MinimumSize = new Size(820, 640); AutoScaleMode = AutoScaleMode.Dpi;
     DoubleBuffered=true;
     if (args.Language == "ar") { RightToLeft = RightToLeft.Yes; RightToLeftLayout = true; }
@@ -487,7 +491,7 @@ internal sealed class PrintWindow : Form {
     root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));root.RowStyles.Add(new RowStyle(SizeType.Absolute,216));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Absolute,100));
     Controls.Add(root);
     var header=new PrintTableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,TabIndex=9};header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-    header.Controls.Add(new Label { Text = L("Fast Print"), Font = new Font(Font.FontFamily, 16f,FontStyle.Bold), Dock = DockStyle.Fill, AutoEllipsis = true },0,0);root.Controls.Add(header,0,0);
+    header.Controls.Add(new Label { Text = this.Text, Font = new Font(Font.FontFamily, 16f,FontStyle.Bold), Dock = DockStyle.Fill, AutoEllipsis = true },0,0);root.Controls.Add(header,0,0);
     var brightnessControls=new PrintFlowLayoutPanel{AutoSize=true,WrapContents=false,Dock=DockStyle.Fill,Margin=Padding.Empty};
     brightnessControls.Controls.Add(new Label{Text=L("Brightness"),AutoSize=true,Margin=new Padding(0,10,8,0)});
     SetButton(brightnessDown,"−5%",delegate{if(brightnessPercent>-15){brightnessPercent-=5;Changed();}});brightnessDown.MinimumSize=new Size(48,36);brightnessDown.AccessibleName=L("Decrease brightness");
@@ -629,7 +633,7 @@ internal sealed class PrintWindow : Form {
     combo.Dock = DockStyle.Top; combo.DropDownStyle = ComboBoxStyle.DropDownList; combo.AccessibleName = L(name); combo.DropDownWidth = 340; combo.Margin=new Padding(0,2,0,0);field.Controls.Add(combo, 0, 1); return field;
   }
   void SetButton(Button button, string label, EventHandler handler) { button.Text = label; button.AutoSize = true; button.MinimumSize = new Size(80,36);button.Margin=new Padding(0,0,8,0); button.Click += handler; }
-  void SetAppearance(string preference){try{PrintAppearance.Save(preference);PrintTheme.Apply(this);}catch(Exception error){Trace.WriteLine("Fast Print appearance could not be saved: "+error.Message);MessageBox.Show(this,L("Could not save appearance."),L("Fast Print"),MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+  void SetAppearance(string preference){try{PrintAppearance.Save(preference);PrintTheme.Apply(this);}catch(Exception error){Trace.WriteLine("Fast Print appearance could not be saved: "+error.Message);MessageBox.Show(this,L("Could not save appearance."),Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}}
   sealed class PrinterCapture {
     internal byte[] Bytes;internal PrintDocument Prepared;internal PaperSize[] Papers;internal PrinterResolution[] Resolutions;internal bool Color,Duplex;
   }
@@ -800,7 +804,7 @@ internal sealed class PrintWindow : Form {
       var positions=NativePresetOrder.Positions(Selected(printer));
       var entries=saved.Where(item=>NativePrint.Text(item,"printer")==Selected(printer)).OrderBy(item=>positions.ContainsKey(NativePrint.Text(item,"id"))?positions[NativePrint.Text(item,"id")]:int.MaxValue).ThenBy(item=>NativePrint.Text(item,"name")).Select(item=>new Entry(NativePrint.Text(item,"id"),NativePrint.Text(item,"name")+" · "+NativePrint.Text(item,"paper")+" · "+NativePrint.Text(item,"tray"))).ToArray();
       using(var dialog=new PresetOrderDialog(Selected(printer),entries,L,Font,args.Language=="ar",explicitProfile)){if(dialog.ShowDialog(this)==DialogResult.OK)UpdateProfiles();}
-    }catch(Exception error){MessageBox.Show(this,L(error.Message),L("Fast Print"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+    }catch(Exception error){MessageBox.Show(this,L(error.Message),Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}
   }
   void SelectSavedProfile(string id){
     var profile=saved.FirstOrDefault(item=>NativePrint.Text(item,"id")==id);
@@ -831,7 +835,7 @@ internal sealed class PrintWindow : Form {
       var info=new Label{Dock=DockStyle.Fill,Text=L("Set paper size, tray, weight and output in Printer properties before saving."),AutoEllipsis=true};root.Controls.Add(info,0,1);
       var configure=new PrintButtonControl();SetButton(configure,L("Printer properties…"),DriverOptions);root.Controls.Add(configure,0,2);
       var actions=new PrintFlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft};var save=new PrintButtonControl{Primary=true};var cancel=new PrintButtonControl{Quiet=true,DialogResult=DialogResult.Cancel};
-      SetButton(save,L("Save"),delegate{try{ApplyControls();var bytes=FastPrintDriver.Capture(Selected(printer),IntPtr.Zero,FastPrintDriver.FromDocument(settings),false);var profile=StorePrinterPreset(name.Text,bytes);explicitProfile=NativePrint.Text(profile,"id");UpdateProfiles();SelectSavedProfile(explicitProfile);dialog.DialogResult=DialogResult.OK;}catch(Exception error){MessageBox.Show(dialog,error.Message,L("Fast Print"),MessageBoxButtons.OK,MessageBoxIcon.Error);}});
+      SetButton(save,L("Save"),delegate{try{ApplyControls();var bytes=FastPrintDriver.Capture(Selected(printer),IntPtr.Zero,FastPrintDriver.FromDocument(settings),false);var profile=StorePrinterPreset(name.Text,bytes);explicitProfile=NativePrint.Text(profile,"id");UpdateProfiles();SelectSavedProfile(explicitProfile);dialog.DialogResult=DialogResult.OK;}catch(Exception error){MessageBox.Show(dialog,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);}});
       SetButton(cancel,L("Cancel"),delegate{dialog.Close();});actions.Controls.Add(save);actions.Controls.Add(cancel);root.Controls.Add(actions,0,3);dialog.AcceptButton=save;dialog.CancelButton=cancel;PrintTheme.Apply(dialog);if(proof!=null){NativePrint.Capture(dialog,proof);return;}dialog.ShowDialog(this);
     }
   }
@@ -1325,7 +1329,7 @@ internal sealed class PrintWindow : Form {
       updating = true; quality.SelectedIndex=0; SetOrientation(settings.DefaultPageSettings.Landscape); copies.Value = Math.Max(1, Math.Min(999, (int)settings.PrinterSettings.Copies));
       for (int i = 0; i < paper.Items.Count; i++) if (((Entry)paper.Items[i]).Id == settings.DefaultPageSettings.PaperSize.Kind.ToString()) paper.SelectedIndex = i;
       color.SelectedIndex = settings.DefaultPageSettings.Color && canColor ? 0 : color.Items.Count - 1; updating = false; Changed();
-    } catch (Exception error) { updating = false; MessageBox.Show(this, error.Message, L("Fast Print"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    } catch (Exception error) { updating = false; MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
   }
   void ApplyDriverOptions(byte[] bytes,byte[] previousSettings){
     try{FastPrintDriver.Apply(settings,bytes);string error=DriverSelectionError(settings.DefaultPageSettings.PaperSize.Kind,settings.DefaultPageSettings.Color);if(error!=null)throw new InvalidOperationException(error);}
@@ -1421,7 +1425,7 @@ internal sealed class PrintWindow : Form {
       if(await RestoreIdReview())return;
       try{await RestoreIdReview(true);}catch(Exception error){Trace.WriteLine("Fast Print could not remember ID printer options: "+error.Message);}
       submitting=false; Close();
-    } catch(Exception error) { restorePrint=false;updating=false;if(!Visible&&args.Verify==null)Show();status.Text=error.Message;preview.Busy(error.Message);if(args.Verify!=null)throw;MessageBox.Show(this,error.Message,L("Fast Print"),MessageBoxButtons.OK,MessageBoxIcon.Error); }
+    } catch(Exception error) { restorePrint=false;updating=false;if(!Visible&&args.Verify==null)Show();status.Text=error.Message;preview.Busy(error.Message);if(args.Verify!=null)throw;MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error); }
     finally { submitting=false; if(!closing&&restorePrint)print.Enabled=settingsReady&&appliedProfile!="invalid"; }
   }
   async Task<bool> RestoreIdReview(bool completed=false){
@@ -1928,7 +1932,7 @@ internal sealed class PrintWindow : Form {
       // across an intervening photo decode, without retaining original files.
       string sample=args.Files.FirstOrDefault(file=>Path.GetExtension(file).Equals(".pdf",StringComparison.OrdinalIgnoreCase));
       if(sample!=null){string last=null;for(int i=0;i<6;i++){last=Path.Combine(args.Verify,"cache-"+i+".pdf");File.Copy(sample,last,true);await CachedPdfDocument(last);AuditCheck(pdfDocuments.Count<=4,"PDF document cache exceeded its bound.");}int loads=pdfDocumentLoads;await CachedPdfDocument(last);AuditCheck(pdfDocumentLoads==loads,"Warm PDF was reopened.");}
-      File.WriteAllText(Path.Combine(args.Verify,"result.json"),NativePrint.Json.Serialize(new{headless=!Visible,captures=captures,selectionReuses=selectionReuses,pdfCacheBounded=true,pdfDocumentLoads=pdfDocumentLoads,quickLayoutsAccessible=true,keyboardLayoutNavigation=true,idLayoutAvailable=true,cleanupDirectory=session}),new UTF8Encoding(false));
+      File.WriteAllText(Path.Combine(args.Verify,"result.json"),NativePrint.Json.Serialize(new{headless=!Visible,windowTitle=Text,captures=captures,selectionReuses=selectionReuses,pdfCacheBounded=true,pdfDocumentLoads=pdfDocumentLoads,quickLayoutsAccessible=true,keyboardLayoutNavigation=true,idLayoutAvailable=true,cleanupDirectory=session}),new UTF8Encoding(false));
     }catch(Exception error){File.WriteAllText(Path.Combine(args.Verify,"error.txt"),error.ToString());}finally{Close();}
   }
   internal async Task VerifyPageRotation(){
