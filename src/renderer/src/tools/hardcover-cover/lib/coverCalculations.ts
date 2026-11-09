@@ -1,3 +1,4 @@
+import { runRustLayout } from '../../../rust-layout/engine'
 import type {
   BookDirection,
   CoverDimensions,
@@ -149,11 +150,88 @@ export function calculateCoverDimensions(input: CoverSetup): CoverDimensions {
   const paperWidthMm = Math.max(0, setup.paperWidthMm)
   const paperHeightMm = Math.max(0, setup.paperHeightMm)
   const markLengthMm = Math.max(0, setup.markLengthMm)
+  const inputGeometry = {
+    boardWidthMm,
+    boardHeightMm,
+    spineWidthMm,
+    leftBandWidthMm,
+    rightBandWidthMm,
+    paperWidthMm,
+    paperHeightMm,
+    safeInset: Math.max(setup.hingeMm ?? 0, 3),
+    centered: setup.centerOnSheet,
+    rtl: setup.bookDirection === 'rtl'
+  }
+  const geometry =
+    (runRustLayout('coverGeometry', inputGeometry) as CoverGeometry | undefined) ??
+    calculateCoverGeometry(inputGeometry)
+  const { structureWidthMm, structureHeightMm, leftBand, spine, rightBand, rightBoard } = geometry
+  const guideMarkPositionsMm = [leftBand.xMm, spine.xMm, rightBand.xMm, rightBoard.xMm]
+  const guideMarks = createGuideMarks(guideMarkPositionsMm, paperHeightMm, markLengthMm)
+  const warnings = createWarnings({
+    setup,
+    boardWidthMm,
+    boardHeightMm,
+    spineWidthMm,
+    leftBandWidthMm,
+    rightBandWidthMm,
+    paperWidthMm,
+    paperHeightMm,
+    structureWidthMm,
+    structureHeightMm,
+    markLengthMm
+  })
+  return {
+    ...geometry,
+    fullWidthMm: paperWidthMm,
+    fullHeightMm: paperHeightMm,
+    orientation: paperWidthMm >= paperHeightMm ? 'landscape' : 'portrait',
+    sheet: zone(0, 0, paperWidthMm, paperHeightMm),
+    guideMarkPositionsMm,
+    guideMarks,
+    warnings
+  }
+}
+
+type CoverGeometry = Omit<
+  CoverDimensions,
+  | 'fullWidthMm'
+  | 'fullHeightMm'
+  | 'orientation'
+  | 'sheet'
+  | 'guideMarkPositionsMm'
+  | 'guideMarks'
+  | 'warnings'
+>
+
+function calculateCoverGeometry({
+  boardWidthMm,
+  boardHeightMm,
+  spineWidthMm,
+  leftBandWidthMm,
+  rightBandWidthMm,
+  paperWidthMm,
+  paperHeightMm,
+  safeInset,
+  centered,
+  rtl
+}: {
+  boardWidthMm: number
+  boardHeightMm: number
+  spineWidthMm: number
+  leftBandWidthMm: number
+  rightBandWidthMm: number
+  paperWidthMm: number
+  paperHeightMm: number
+  safeInset: number
+  centered: boolean
+  rtl: boolean
+}): CoverGeometry {
   const structureWidthMm =
     boardWidthMm + leftBandWidthMm + spineWidthMm + rightBandWidthMm + boardWidthMm
   const structureHeightMm = boardHeightMm
-  const horizontalMarginMm = setup.centerOnSheet ? (paperWidthMm - structureWidthMm) / 2 : 0
-  const verticalMarginMm = setup.centerOnSheet ? (paperHeightMm - structureHeightMm) / 2 : 0
+  const horizontalMarginMm = centered ? (paperWidthMm - structureWidthMm) / 2 : 0
+  const verticalMarginMm = centered ? (paperHeightMm - structureHeightMm) / 2 : 0
 
   const leftBoard = zone(horizontalMarginMm, verticalMarginMm, boardWidthMm, boardHeightMm)
   const leftBand = zone(
@@ -175,37 +253,16 @@ export function calculateCoverDimensions(input: CoverSetup): CoverDimensions {
     boardWidthMm,
     boardHeightMm
   )
-  const front = setup.bookDirection === 'rtl' ? leftBoard : rightBoard
-  const back = setup.bookDirection === 'rtl' ? rightBoard : leftBoard
-  const safeInset = Math.max(setup.hingeMm ?? 0, 3)
+  const front = rtl ? leftBoard : rightBoard
+  const back = rtl ? rightBoard : leftBoard
   const safeBack = insetZone(back, safeInset)
   const safeFront = insetZone(front, safeInset)
   const safeSpine = insetZone(spine, Math.min(safeInset, Math.max(spineWidthMm / 4, 1)))
-  const guideMarkPositionsMm = [leftBand.xMm, spine.xMm, rightBand.xMm, rightBoard.xMm]
-  const guideMarks = createGuideMarks(guideMarkPositionsMm, paperHeightMm, markLengthMm)
-  const warnings = createWarnings({
-    setup,
-    boardWidthMm,
-    boardHeightMm,
-    spineWidthMm,
-    leftBandWidthMm,
-    rightBandWidthMm,
-    paperWidthMm,
-    paperHeightMm,
-    structureWidthMm,
-    structureHeightMm,
-    markLengthMm
-  })
-
   return {
-    fullWidthMm: paperWidthMm,
-    fullHeightMm: paperHeightMm,
     structureWidthMm,
     structureHeightMm,
     horizontalMarginMm,
     verticalMarginMm,
-    orientation: paperWidthMm >= paperHeightMm ? 'landscape' : 'portrait',
-    sheet: zone(0, 0, paperWidthMm, paperHeightMm),
     leftBoard,
     rightBoard,
     leftBand,
@@ -215,10 +272,7 @@ export function calculateCoverDimensions(input: CoverSetup): CoverDimensions {
     front,
     safeBack,
     safeSpine,
-    safeFront,
-    guideMarkPositionsMm,
-    guideMarks,
-    warnings
+    safeFront
   }
 }
 

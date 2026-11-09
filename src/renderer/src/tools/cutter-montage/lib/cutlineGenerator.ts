@@ -1,3 +1,4 @@
+import { runRustRotationBounds } from '../../../rust-layout/engine'
 import type {
   ArtworkTransform,
   EditorObject,
@@ -139,6 +140,8 @@ function getRotatedTransformBounds(
     }
   }
 
+  const rustBounds = runRustRotationBounds(centerX, centerY, widthCm, heightCm, cosine, sine)
+  if (rustBounds) return rustBounds
   const rotatedWidthCm = Math.abs(widthCm * cosine) + Math.abs(heightCm * sine)
   const rotatedHeightCm = Math.abs(widthCm * sine) + Math.abs(heightCm * cosine)
 

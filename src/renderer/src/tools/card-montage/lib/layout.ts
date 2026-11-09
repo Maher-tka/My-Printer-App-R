@@ -1,4 +1,5 @@
 import type { CardMontageSettings } from '../types'
+import { runRustLayout } from '../../../rust-layout/engine'
 import { getCardOutlineColor } from './cropMarks'
 
 export function getCardLayout(settings: CardMontageSettings, side: 'front' | 'back' = 'front') {
@@ -40,24 +41,46 @@ export function getCardLayout(settings: CardMontageSettings, side: 'front' | 'ba
     errors.push('Spacing must be between 0 and 100 mm.')
   if (!Number.isFinite(settings.marginMm) || settings.marginMm < 0 || settings.marginMm > 100)
     errors.push('Sheet margin must be between 0 and 100 mm.')
+  const grid = errors.length
+    ? undefined
+    : (runRustLayout('cardGrid', {
+        sheetWidthMm,
+        sheetHeightMm,
+        widthMm,
+        heightMm,
+        marginMm: settings.marginMm,
+        gapXMm: horizontalGapMm,
+        gapYMm: verticalGapMm,
+        epsilon: 1e-7
+      }) as
+        | {
+            columns: number
+            rows: number
+            leftMm: number
+            topMm: number
+            slots: { xMm: number; yMm: number }[]
+          }
+        | undefined)
   const columns = errors.length
     ? 0
-    : Math.max(
+    : (grid?.columns ??
+      Math.max(
         0,
         Math.floor(
           (sheetWidthMm - 2 * settings.marginMm + horizontalGapMm + 1e-7) /
             (widthMm + horizontalGapMm)
         )
-      )
+      ))
   const rows = errors.length
     ? 0
-    : Math.max(
+    : (grid?.rows ??
+      Math.max(
         0,
         Math.floor(
           (sheetHeightMm - 2 * settings.marginMm + verticalGapMm + 1e-7) /
             (heightMm + verticalGapMm)
         )
-      )
+      ))
   if (!errors.length && (!columns || !rows))
     errors.push(
       'The card does not fit on A4 with these margins. Reduce its size or margin, or change orientation.'
@@ -65,14 +88,15 @@ export function getCardLayout(settings: CardMontageSettings, side: 'front' | 'ba
   const capacity = columns * rows
   const usedWidthMm = columns * widthMm + Math.max(0, columns - 1) * horizontalGapMm
   const usedHeightMm = rows * heightMm + Math.max(0, rows - 1) * verticalGapMm
-  const leftMm = (sheetWidthMm - usedWidthMm) / 2
-  const topMm = (sheetHeightMm - usedHeightMm) / 2
+  const leftMm = grid?.leftMm ?? (sheetWidthMm - usedWidthMm) / 2
+  const topMm = grid?.topMm ?? (sheetHeightMm - usedHeightMm) / 2
   const slots = errors.length
     ? []
-    : Array.from({ length: capacity }, (_, index) => ({
+    : (grid?.slots ??
+      Array.from({ length: capacity }, (_, index) => ({
         xMm: leftMm + (index % columns) * (widthMm + horizontalGapMm),
         yMm: topMm + Math.floor(index / columns) * (heightMm + verticalGapMm)
-      }))
+      })))
   const marks: { x1: number; y1: number; x2: number; y2: number }[] = []
   if (marksEnabled && !errors.length) {
     if (settings.mode === 'zero') {

@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   PDFName,
@@ -150,5 +151,5 @@ export async function exportCardMontagePdf(
   }
   doc.setTitle(`Card Montage — ${artwork.name}`)
   doc.setCreator('My Printer App by Maher Tka')
-  return doc.save()
+  return saveGeneratedPdf(doc)
 }

@@ -1,10 +1,12 @@
 import { PDFDocument, degrees } from 'pdf-lib'
+import { saveGeneratedPdf, type GeneratedPdfEncoder } from '../../pdf/saveGeneratedPdf'
 import { parsePageGroups, type PdfInput } from './model'
 
 export async function mergePdfs(
   inputs: Pick<PdfInput, 'bytes'>[],
   signal?: AbortSignal,
-  progress?: (current: number, total: number) => void
+  progress?: (current: number, total: number) => void,
+  encoder?: GeneratedPdfEncoder
 ): Promise<Uint8Array> {
   if (inputs.length < 2) throw new Error('Add at least two PDF files to merge.')
   const result = await PDFDocument.create()
@@ -19,7 +21,7 @@ export async function mergePdfs(
     }
     progress?.(index + 1, inputs.length)
   }
-  return result.save()
+  return saveGeneratedPdf(result, {}, encoder)
 }
 
 export async function splitPdf(
@@ -28,7 +30,8 @@ export async function splitPdf(
   every = false,
   signal?: AbortSignal,
   progress?: (current: number, total: number) => void,
-  maxOutputBytes = Infinity
+  maxOutputBytes = Infinity,
+  encoder?: GeneratedPdfEncoder
 ): Promise<Uint8Array[]> {
   const document = await PDFDocument.load(bytes)
   const groups = every
@@ -40,7 +43,7 @@ export async function splitPdf(
     signal?.throwIfAborted()
     const result = await PDFDocument.create()
     ;(await result.copyPages(document, group)).forEach((page) => result.addPage(page))
-    const bytes = await result.save()
+    const bytes = await saveGeneratedPdf(result, {}, encoder)
     outputBytes += bytes.length
     if (outputBytes > maxOutputBytes)
       throw new Error(
@@ -52,13 +55,20 @@ export async function splitPdf(
   return outputs
 }
 
-export async function optimizePdf(bytes: Uint8Array): Promise<Uint8Array> {
+export async function optimizePdf(
+  bytes: Uint8Array,
+  encoder?: GeneratedPdfEncoder
+): Promise<Uint8Array> {
   const document = await PDFDocument.load(bytes)
-  const optimized = await document.save({
-    useObjectStreams: true,
-    addDefaultPage: false,
-    updateFieldAppearances: false
-  })
+  const optimized = await saveGeneratedPdf(
+    document,
+    {
+      useObjectStreams: true,
+      addDefaultPage: false,
+      updateFieldAppearances: false
+    },
+    encoder
+  )
   return optimized.length < bytes.length ? optimized : bytes.slice()
 }
 
@@ -66,7 +76,11 @@ export interface PageOverlay {
   page: number
   png: Uint8Array
 }
-export async function overlayPdf(bytes: Uint8Array, overlays: PageOverlay[]): Promise<Uint8Array> {
+export async function overlayPdf(
+  bytes: Uint8Array,
+  overlays: PageOverlay[],
+  encoder?: GeneratedPdfEncoder
+): Promise<Uint8Array> {
   const document = await PDFDocument.load(bytes)
   for (const overlay of overlays) {
     const page = document.getPage(overlay.page)
@@ -89,5 +103,5 @@ export async function overlayPdf(bytes: Uint8Array, overlays: PageOverlay[]): Pr
             : { x: crop.x, y: crop.y, width: crop.width || width, height: crop.height || height }
     page.drawImage(image, { ...options, rotate: degrees(rotation) })
   }
-  return document.save()
+  return saveGeneratedPdf(document, {}, encoder)
 }

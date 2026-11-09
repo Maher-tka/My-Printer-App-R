@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, open, rename, rm } from 'node:fs/promises'
 import { dirname, join, basename } from 'node:path'
+import { stageFileIfAvailable } from './rust-file-storage.js'
 
 const writesByPath = new Map<string, Promise<void>>()
 
@@ -35,11 +36,14 @@ async function writeJsonNow(
   try {
     // Serialize before touching the destination. A circular value must leave the old job intact.
     const contents = `${JSON.stringify(value, null, 2)}\n`
-    file = await open(temporaryPath, 'wx')
-    await file.writeFile(contents, 'utf8')
-    await file.sync()
-    await file.close()
-    file = undefined
+    const staged = await stageFileIfAvailable(temporaryPath, contents)
+    if (!staged) {
+      file = await open(temporaryPath, 'wx')
+      await file.writeFile(contents, 'utf8')
+      await file.sync()
+      await file.close()
+      file = undefined
+    }
 
     if (options.backupExisting) {
       try {

@@ -10,7 +10,12 @@ assert.equal(manifest.build.nsis, undefined)
 assert.equal(manifest.build.fileAssociations, undefined)
 assert.deepEqual(
   manifest.build.extraResources.map(({ to }) => to),
-  ['licenses/YUNET-LICENSE.txt', 'rust/printer-app-r-geometry.exe']
+  [
+    'licenses/YUNET-LICENSE.txt',
+    'licenses/CLIPPER-BSL-1.0.txt',
+    'rust/printer-app-r-geometry.exe',
+    'rust/printer_app_r_geometry.wasm'
+  ]
 )
 for (const name of ['fast-print-menu.ps1', 'fast-print-machine.ps1', 'fast-print-profiles.ps1']) {
   const script = await readFile(new URL(name, import.meta.url), 'utf8')

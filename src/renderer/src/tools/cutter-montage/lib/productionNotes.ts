@@ -1,6 +1,7 @@
 import type { CutterPreflightReport } from './preflight'
 import type { CutterProject } from '../types'
 import { getProductionSheetLayoutGroups } from './productionSheetGroups'
+import { APP_R_PRODUCT_NAME } from '../../../../../shared/app-identity'
 import { getProductionSheetCount } from './productionSheets'
 import { getSheetUsageStats } from './sheetUsage'
 
@@ -16,7 +17,7 @@ export function createProductionNotesText(
   const jobName = project.productionInfo?.jobName || project.pieces[0]?.displayName || 'Cutter Job'
 
   return [
-    'My Printer App by Maher Tka - Cutter Production Notes',
+    `${APP_R_PRODUCT_NAME} - Cutter Production Notes`,
     '',
     `Job name: ${jobName}`,
     `Date: ${date.toISOString()}`,

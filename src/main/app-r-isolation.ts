@@ -1,11 +1,12 @@
 import { relative, resolve } from 'node:path'
 import { mkdirSync, realpathSync } from 'node:fs'
+import { APP_R_PRODUCT_NAME } from '../shared/app-identity.js'
 
 declare const __APP_R_PACKAGED_PREVIEW__: boolean
 declare const __APP_R_FULL_BUILD__: boolean
 
-export const APP_R_PREVIEW_TITLE = 'My Printer App-R by Maher Tka - Development Preview'
-export const APP_R_TITLE = 'My Printer App-R by Maher Tka'
+export const APP_R_PREVIEW_TITLE = `${APP_R_PRODUCT_NAME} - Development Preview`
+export const APP_R_TITLE = APP_R_PRODUCT_NAME
 export const APP_R_APP_ID = 'com.mahertka.myprinterapp.r'
 
 export function isAppRPackagedPreview(isPackaged: boolean): boolean {

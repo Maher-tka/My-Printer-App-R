@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
+import { stageFileIfAvailable } from './rust-file-storage.js'
 
 export type ExportBytes = Uint8Array | ArrayBuffer | number[]
 export interface OutputFileRequest {
@@ -64,14 +65,16 @@ export function writeExportFile(filePath: string, bytes: ExportBytes): Promise<v
   const write = previous
     .catch(() => {})
     .then(async () => {
-      const temporaryPath = join(dirname(filePath), `.export-${randomUUID()}.tmp`)
+      const temporaryPath = join(dirname(filePath), `.export.${randomUUID()}.tmp`)
       let file: Awaited<ReturnType<typeof open>> | undefined
       try {
-        file = await open(temporaryPath, 'wx')
-        await file.writeFile(buffer)
-        await file.sync()
-        await file.close()
-        file = undefined
+        if (!(await stageFileIfAvailable(temporaryPath, buffer))) {
+          file = await open(temporaryPath, 'wx')
+          await file.writeFile(buffer)
+          await file.sync()
+          await file.close()
+          file = undefined
+        }
         await rename(temporaryPath, filePath)
       } catch (error) {
         throw new Error(getExportWriteError(error, filePath), { cause: error })

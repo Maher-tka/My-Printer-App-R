@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   StandardFonts,
@@ -248,7 +249,7 @@ export async function exportSequentialPdf(
   checkAbort()
   doc.setTitle(project.name || 'Sequential numbers')
   doc.setCreator('My Printer App by Maher Tka')
-  const bytes = await doc.save()
+  const bytes = await saveGeneratedPdf(doc)
   checkAbort()
   return bytes
 }

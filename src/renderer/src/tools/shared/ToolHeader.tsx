@@ -24,7 +24,7 @@ export function ToolHeader({
   backDisabled?: boolean
   backLabel?: string
   actions?: ReactNode
-  exportPdf?: { onExport: () => void; disabled?: boolean; isBusy?: boolean }
+  exportPdf?: { onExport: () => void; disabled?: boolean; isBusy?: boolean; label?: string }
   output?: ReactNode
   print?: Omit<ComponentProps<typeof PrintButton>, 'compact' | 'label' | 'variant'>
   className?: string
@@ -66,7 +66,9 @@ export function ToolHeader({
               isBusy={exportPdf.isBusy}
               busyLabel="Creating PDF…"
               onClick={exportPdf.onExport}
-            />
+            >
+              {exportPdf.label && t(exportPdf.label)}
+            </ActionButton>
           </div>
         )}
         {output}

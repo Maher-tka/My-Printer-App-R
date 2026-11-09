@@ -3509,6 +3509,157 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Contrôle avant production',
     ar: 'فحص ما قبل الإنتاج'
   },
+  'Transfer printer assignments': {
+    fr: 'Transférer les affectations d’imprimantes',
+    ar: 'نقل تعيينات الطابعات'
+  },
+  'Include printer assignments in the export': {
+    fr: 'Inclure les affectations d’imprimantes dans l’export',
+    ar: 'تضمين تعيينات الطابعات في التصدير'
+  },
+  'App preferences and printer assignments saved.': {
+    fr: 'Préférences et affectations d’imprimantes enregistrées.',
+    ar: 'تم حفظ تفضيلات التطبيق وتعيينات الطابعات.'
+  },
+  'Reading installed printers…': {
+    fr: 'Lecture des imprimantes installées…',
+    ar: 'جارٍ قراءة الطابعات المثبّتة…'
+  },
+  'Find installed printers': {
+    fr: 'Rechercher les imprimantes installées',
+    ar: 'البحث عن الطابعات المثبّتة'
+  },
+  'Refresh installed printers': {
+    fr: 'Actualiser les imprimantes installées',
+    ar: 'تحديث قائمة الطابعات المثبّتة'
+  },
+  'No installed printers were found.': {
+    fr: 'Aucune imprimante installée trouvée.',
+    ar: 'لم يتم العثور على طابعات مثبّتة.'
+  },
+  'Could not read the installed printers. Try refreshing the list.': {
+    fr: 'Impossible de lire les imprimantes installées. Actualisez la liste.',
+    ar: 'تعذّرت قراءة الطابعات المثبّتة. حدّث القائمة وأعد المحاولة.'
+  },
+  'Skip this printer': { fr: 'Ignorer cette imprimante', ar: 'تخطّي هذه الطابعة' },
+  'Link compatible App-R presets by name': {
+    fr: 'Associer les préréglages App-R compatibles par nom',
+    ar: 'ربط إعدادات App-R المسبقة المتوافقة حسب الاسم'
+  },
+  'Printer assignments': { fr: 'Affectations d’imprimantes', ar: 'تعيينات الطابعات' },
+  'Linked driver presets': {
+    fr: 'Préréglages de pilotes associés',
+    ar: 'إعدادات برامج التشغيل المرتبطة'
+  },
+  'Skipped preset assignments': {
+    fr: 'Affectations de préréglages ignorées',
+    ar: 'تعيينات الإعدادات المسبقة المتخطّاة'
+  },
+  'Apply printer transfer': {
+    fr: 'Appliquer le transfert d’imprimantes',
+    ar: 'تطبيق نقل الطابعات'
+  },
+  'Apply printer transfer?': {
+    fr: 'Appliquer le transfert d’imprimantes ?',
+    ar: 'هل تريد تطبيق نقل الطابعات؟'
+  },
+  'Save the reviewed assignments in App-R. Linked presets use driver settings already captured on this PC.':
+    {
+      fr: 'Enregistrez les affectations vérifiées dans App-R. Les préréglages associés utilisent les paramètres déjà capturés sur ce PC.',
+      ar: 'احفظ التعيينات التي راجعتها في App-R. تستخدم الإعدادات المرتبطة إعدادات برامج التشغيل المحفوظة على هذا الحاسوب.'
+    },
+  'Printer transfer applied in App-R.': {
+    fr: 'Transfert d’imprimantes appliqué dans App-R.',
+    ar: 'تم تطبيق نقل الطابعات في App-R.'
+  },
+  'Could not apply the printer transfer.': {
+    fr: 'Impossible d’appliquer le transfert d’imprimantes.',
+    ar: 'تعذّر تطبيق نقل الطابعات.'
+  },
+  'These choices could not be combined with the current printer settings.': {
+    fr: 'Ces choix sont incompatibles avec les paramètres d’impression actuels.',
+    ar: 'تعذّر دمج هذه الاختيارات مع إعدادات الطباعة الحالية.'
+  },
+  'Printer settings changed. Refresh the printer list and review the transfer again.': {
+    fr: 'Les paramètres d’impression ont changé. Actualisez la liste et vérifiez à nouveau le transfert.',
+    ar: 'تغيّرت إعدادات الطباعة. حدّث قائمة الطابعات وراجع النقل مرة أخرى.'
+  },
+  'Export blocked': { fr: 'Export bloqué', ar: 'التصدير متوقف' },
+  'Review warnings': { fr: 'Vérifier les avertissements', ar: 'مراجعة التحذيرات' },
+  'Ready to export': { fr: 'Prêt à exporter', ar: 'جاهز للتصدير' },
+  'Fix placements': { fr: 'Corriger le placement', ar: 'تصحيح مواضع القطع' },
+  'Show on sheet': { fr: 'Afficher sur la feuille', ar: 'عرض على الورقة' },
+  'Overlapping copies': { fr: 'Copies qui se chevauchent', ar: 'نسخ متداخلة' },
+  'Copies outside the sheet': { fr: 'Copies hors de la feuille', ar: 'نسخ خارج الورقة' },
+  'Copies outside the safe area': {
+    fr: 'Copies hors de la zone sûre',
+    ar: 'نسخ خارج المنطقة الآمنة'
+  },
+  'Artwork may print below 120 DPI': {
+    fr: 'Résolution d’impression possiblement inférieure à 120 ppp',
+    ar: 'قد تُطبع التصاميم بدقة أقل من 120 نقطة في البوصة'
+  },
+  'Copies missing a vector cut line': {
+    fr: 'Copies sans contour vectoriel',
+    ar: 'نسخ بلا خط قص متجهي'
+  },
+  'Select previous production layout': {
+    fr: 'Sélectionner la disposition précédente',
+    ar: 'اختيار تخطيط الإنتاج السابق'
+  },
+  'Select next production layout': {
+    fr: 'Sélectionner la disposition suivante',
+    ar: 'اختيار تخطيط الإنتاج التالي'
+  },
+  'Export PDF proof': { fr: 'Exporter le PDF de contrôle', ar: 'تصدير PDF للمراجعة' },
+  'Export Illustrator PDF': {
+    fr: 'Exporter le PDF Illustrator',
+    ar: 'تصدير PDF لبرنامج Illustrator'
+  },
+  'Use Export PDF proof to inspect the artwork, marks and cut contours for this layout.': {
+    fr: 'Exportez le PDF de contrôle pour examiner le visuel, les repères et les contours de découpe.',
+    ar: 'صدّر ملف PDF للمراجعة لفحص التصميم وعلامات التسجيل وخطوط القص في هذا التخطيط.'
+  },
+  'Edit cut line': { fr: 'Modifier le contour', ar: 'تعديل خط القص' },
+  'Blocking issue': { fr: 'Problème bloquant', ar: 'مشكلة تمنع التصدير' },
+  error: { fr: 'erreur', ar: 'خطأ' },
+  warning: { fr: 'avertissement', ar: 'تحذير' },
+  Warning: { fr: 'Avertissement', ar: 'تحذير' },
+  Note: { fr: 'Remarque', ar: 'ملاحظة' },
+  'Inspect selected cut line': { fr: 'Inspecter le contour sélectionné', ar: 'فحص خط القص المحدد' },
+  'Find nearby free space for affected unlocked copies.': {
+    fr: 'Trouver de la place à proximité pour les copies déverrouillées concernées.',
+    ar: 'البحث عن مساحة قريبة للنسخ المتأثرة غير المقفلة.'
+  },
+  'Review the warnings in Checks before export.': {
+    fr: 'Vérifiez les avertissements dans Contrôles avant l’export.',
+    ar: 'راجع التحذيرات في الفحوصات قبل التصدير.'
+  },
+  'Repaired the affected placements. Review the sheet before export.': {
+    fr: 'Placement corrigé. Vérifiez la feuille avant l’export.',
+    ar: 'تم تصحيح مواضع القطع المتأثرة. راجع الورقة قبل التصدير.'
+  },
+  'Fix invalid cut shapes before repairing placements.': {
+    fr: 'Corrigez les contours de découpe invalides avant de corriger le placement.',
+    ar: 'صحّح أشكال القص غير الصالحة قبل تصحيح المواضع.'
+  },
+  'Unlock or move an affected piece to repair these placements.': {
+    fr: 'Déverrouillez ou déplacez une pièce concernée pour corriger le placement.',
+    ar: 'ألغِ قفل إحدى القطع المتأثرة أو حرّكها لتصحيح المواضع.'
+  },
+  'The affected pieces need more free space. Move or unlock nearby pieces and try again.': {
+    fr: 'Il faut plus de place. Déplacez ou déverrouillez les pièces voisines, puis réessayez.',
+    ar: 'تحتاج القطع المتأثرة إلى مساحة أكبر. حرّك القطع المجاورة أو ألغِ قفلها ثم أعد المحاولة.'
+  },
+  'Repair would create another production issue. Use Checks to locate and move the affected pieces.':
+    {
+      fr: 'Cette correction créerait un autre problème. Repérez les pièces dans Contrôles et déplacez-les.',
+      ar: 'قد يسبب التصحيح مشكلة أخرى في الإنتاج. حدّد القطع المتأثرة من الفحوصات وحرّكها.'
+    },
+  'Move or unlock an affected piece to make room for the repair.': {
+    fr: 'Déplacez ou déverrouillez une pièce concernée pour libérer de la place.',
+    ar: 'حرّك إحدى القطع المتأثرة أو ألغِ قفلها لتوفير مساحة للتصحيح.'
+  },
   Preflight: {
     fr: 'Contrôle avant production',
     ar: 'فحص ما قبل الإنتاج'

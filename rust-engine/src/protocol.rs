@@ -1,6 +1,6 @@
 //! One-request, one-response protocol. No filesystem or printer access.
 use printer_app_r_geometry::booklet_creep::{self, CreepMode, CreepSettings, SlotSide};
-use printer_app_r_geometry::booklet_imposition::{impose, ReadingDirection};
+use printer_app_r_geometry::booklet_imposition::{position_rows, ReadingDirection};
 use printer_app_r_geometry::cutter_overlap::{self, CutterPiece};
 use printer_app_r_geometry::{rectangles_overlap, Rect};
 use serde::{Deserialize, Serialize};
@@ -340,24 +340,12 @@ fn process_booklet(request: BookletRequest) -> String {
         ))
         .unwrap();
     }
-    let pages: Vec<usize> = (1..=request.page_count).collect();
     let direction = if request.direction == "rtl" {
         ReadingDirection::RightToLeft
     } else {
         ReadingDirection::LeftToRight
     };
-    let sheets = impose(&pages, direction).unwrap();
-    let positions: Vec<[usize; 4]> = sheets
-        .iter()
-        .map(|sheet| {
-            [
-                sheet.front[0].page,
-                sheet.front[1].page,
-                sheet.back[0].page,
-                sheet.back[1].page,
-            ]
-        })
-        .collect();
+    let positions = position_rows(request.page_count, direction).unwrap();
     serde_json::json!({"version": VERSION, "request_id":request.request_id, "ok":true, "sheets":positions}).to_string()
 }
 

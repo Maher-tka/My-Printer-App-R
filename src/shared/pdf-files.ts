@@ -21,6 +21,26 @@ export function pdfPickerOptions(kind: PdfPickerKind): {
     filters: [{ name: 'Supported files', extensions: [...config.extensions] }]
   }
 }
+
+export type PdfPageRebuildRequest =
+  | { operation: 'merge'; inputs: { bytes: Uint8Array }[] }
+  | {
+      operation: 'split'
+      bytes: Uint8Array
+      ranges: string
+      every: boolean
+      maxOutputBytes: number
+    }
+
+export const GENERATED_PDF_BODY_LIMIT = 6 * 1024 * 1024
+
+export interface GeneratedPdfEncodeRequest {
+  root: [number, number]
+  info?: [number, number]
+  objects: [number, number, number, boolean][]
+  objectStreams: boolean
+  body: Uint8Array
+}
 export interface PdfSelectedFile {
   id: string
   name: string

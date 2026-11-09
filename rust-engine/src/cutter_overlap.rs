@@ -1,10 +1,10 @@
-//! Experimental cutter preflight kernel. This module never accesses files or printers.
+//! Cutter preflight kernel. This module never accesses files or printers.
 use crate::{rectangles_overlap, Rect};
 
 /// The caller must validate the complete piece (including transforms) before passing
 /// bounds. Use `None` for invalid geometry; it is treated as a collision.
 /// An unknown sheet is a wildcard, matching the existing conservative behavior.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
 pub struct CutterPiece {
     pub sheet: Option<u32>,
     pub bounds: Option<Rect>,
@@ -12,6 +12,10 @@ pub struct CutterPiece {
 
 /// Returns index pairs in input order. Invalid geometry never becomes a safe result.
 pub fn overlap_pairs(pieces: &[CutterPiece]) -> Vec<[usize; 2]> {
+    overlap_pairs_bounded(pieces, usize::MAX).expect("an allocated vector fits in usize")
+}
+
+pub fn overlap_pairs_bounded(pieces: &[CutterPiece], max_pairs: usize) -> Option<Vec<[usize; 2]>> {
     let mut result = Vec::new();
     for (i, left) in pieces.iter().enumerate() {
         for (j, right) in pieces.iter().enumerate().skip(i + 1) {
@@ -23,11 +27,14 @@ pub fn overlap_pairs(pieces: &[CutterPiece]) -> Vec<[usize; 2]> {
                 _ => true,
             };
             if collision {
+                if result.len() == max_pairs {
+                    return None;
+                }
                 result.push([i, j]);
             }
         }
     }
-    result
+    Some(result)
 }
 
 #[cfg(test)]

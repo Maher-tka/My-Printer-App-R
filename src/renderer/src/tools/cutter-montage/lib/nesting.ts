@@ -1,4 +1,5 @@
 import type { CutterLayoutResult, CutterSheetSettings, PiecePreset, PlacedPiece } from '../types'
+import { runRustLayout } from '../../../rust-layout/engine'
 import {
   getCutterOrderLimitMessage,
   MAX_CUTTER_JOB_COPIES,
@@ -52,22 +53,6 @@ export function autoArrangePieces(
       (retainedCountByPreset.get(placed.presetId) ?? 0) + 1
     )
   }
-  // Keep independent free regions so a tall side copy cannot raise a whole row.
-  const freeSheets: Bounds[][] = []
-  const lastRetainedSheet = placedPieces.reduce(
-    (last, placed) => Math.max(last, getPlacedSheetIndex(placed)),
-    0
-  )
-  for (let index = 0; index <= lastRetainedSheet; index += 1) {
-    let free = [{ ...safeArea }]
-    for (const placed of placedPieces) {
-      if (getPlacedSheetIndex(placed) === index) {
-        free = subtractFootprint(free, getCachedProductionBounds(placed), spacingCm)
-      }
-    }
-    freeSheets.push(free)
-  }
-
   const requestedCount = pieces.reduce((total, piece) => total + piece.quantity, 0)
   const result = (warning?: string): CutterLayoutResult => {
     const lastSheet = getProductionSheetCount(placedPieces) - 1
@@ -86,10 +71,51 @@ export function autoArrangePieces(
     }
   }
 
-  for (const piece of sortPiecesForNesting(pieces, settings)) {
-    const footprints = getPlacementOptions(piece, settings)
-    const copiesToPlace = Math.max(0, piece.quantity - (retainedCountByPreset.get(piece.id) ?? 0))
-    for (let copy = 0; copy < copiesToPlace; copy += 1) {
+  const unplacedWarning = (piece: PiecePreset) => {
+    const remainingCount = requestedCount - placedPieces.length
+    return `${remainingCount} piece(s) exceed the ${PRODUCTION_SHEET_WIDTH_CM} x ${settings.heightCm} cm production limit. First unplaced: ${piece.displayName}.`
+  }
+  const runs = sortPiecesForNesting(pieces, settings).map((piece) => ({
+    piece,
+    options: getPlacementOptions(piece, settings),
+    copies: Math.max(0, piece.quantity - (retainedCountByPreset.get(piece.id) ?? 0))
+  }))
+  const retained = placedPieces.map((placed) => ({
+    sheetIndex: getPlacedSheetIndex(placed),
+    bounds: getCachedProductionBounds(placed)
+  }))
+  const rust = runRustLayout('cutterNest', {
+    safeArea,
+    spacingCm,
+    gridStep,
+    retained,
+    singleSheet: false,
+    runs: runs.map(({ options, copies }) => ({ options, copies }))
+  })
+  const checked = verifyRustArrangement(rust, runs, retained, safeArea, spacingCm)
+  if (checked) {
+    placedPieces.push(...checked.pieces)
+    return result(checked.unplaced ? unplacedWarning(checked.unplaced) : undefined)
+  }
+
+  // Keep independent free regions so a tall side copy cannot raise a whole row.
+  const freeSheets: Bounds[][] = []
+  const lastRetainedSheet = placedPieces.reduce(
+    (last, placed) => Math.max(last, getPlacedSheetIndex(placed)),
+    0
+  )
+  for (let index = 0; index <= lastRetainedSheet; index += 1) {
+    let free = [{ ...safeArea }]
+    for (const placed of placedPieces) {
+      if (getPlacedSheetIndex(placed) === index) {
+        free = subtractFootprint(free, getCachedProductionBounds(placed), spacingCm)
+      }
+    }
+    freeSheets.push(free)
+  }
+
+  for (const { piece, options: footprints, copies } of runs) {
+    for (let copy = 0; copy < copies; copy += 1) {
       let sheetIndex = 0
       let placement: AvailablePlacement | null = null
       // Fill holes on earlier sheets before using more material.
@@ -100,24 +126,19 @@ export function autoArrangePieces(
       if (!placement) {
         placement = findAvailablePlacement(footprints, [safeArea], safeArea, gridStep)
         if (!placement) {
-          const remainingCount = requestedCount - placedPieces.length
-          return result(
-            `${remainingCount} piece(s) exceed the ${PRODUCTION_SHEET_WIDTH_CM} x ${settings.heightCm} cm production limit. First unplaced: ${piece.displayName}.`
-          )
+          return result(unplacedWarning(piece))
         }
         freeSheets.push([{ ...safeArea }])
       }
 
       // Snap the physical footprint; preserve exact artwork/CutContour offsets.
-      const nextPlaced = createPlacedPieceFromPreset(
-        piece,
-        placement.xCm - placement.footprint.xCm,
-        placement.yCm - placement.footprint.yCm,
-        placement.rotation
+      const nextPlaced = materializePlacement(piece, placement, sheetIndex)
+      placedPieces.push(nextPlaced)
+      freeSheets[sheetIndex] = subtractFootprint(
+        freeSheets[sheetIndex],
+        nextPlaced.productionBoundsCm,
+        spacingCm
       )
-      const bounds = getPlacedPresetProductionBounds(nextPlaced, piece)
-      placedPieces.push({ ...nextPlaced, sheetIndex, productionBoundsCm: bounds })
-      freeSheets[sheetIndex] = subtractFootprint(freeSheets[sheetIndex], bounds, spacingCm)
     }
   }
 
@@ -134,6 +155,21 @@ export function getPieceCapacityForTargetLength(
   const spacingCm = mmToCm(settings.spacingMm)
   const gridStep = settings.snapToGrid ? settings.gridStepCm : 0.1
   const footprints = getPlacementOptions(piece, settings)
+  const rust = runRustLayout('cutterCapacity', {
+    safeArea,
+    spacingCm,
+    gridStep,
+    retained: [],
+    singleSheet: true,
+    runs: [{ options: footprints, copies: MAX_CUTTER_JOB_COPIES + 1 }]
+  })
+  if (
+    typeof rust === 'number' &&
+    Number.isInteger(rust) &&
+    rust >= 0 &&
+    rust <= MAX_CUTTER_JOB_COPIES + 1
+  )
+    return rust
   let free = [{ ...safeArea }]
   let capacity = 0
 
@@ -162,17 +198,41 @@ export function relocatePlacedPiecesNearest(
 ): PlacedPiece[] | null {
   const safeArea = getSafeArea(settings)
   const spacingCm = mmToCm(settings.spacingMm)
-  let free: Bounds[] = [{ ...safeArea }]
-  for (const placed of fixed) {
-    free = subtractFootprint(free, getCachedProductionBounds(placed), spacingCm)
-  }
-  const relocated: PlacedPiece[] = []
   // Give larger copies first choice of the available holes.
   const sorted = [...displaced].sort((a, b) => {
     const first = getCachedProductionBounds(a)
     const second = getCachedProductionBounds(b)
     return second.widthCm * second.heightCm - first.widthCm * first.heightCm
   })
+  const rust = runRustLayout('cutterRelocate', {
+    safeArea,
+    spacingCm,
+    gridStep: settings.snapToGrid ? settings.gridStepCm : null,
+    fixed: fixed.map(getCachedProductionBounds),
+    displaced: sorted.map(getCachedProductionBounds)
+  })
+  if (
+    Array.isArray(rust) &&
+    rust.length === sorted.length &&
+    rust.every(
+      (position, index) =>
+        position &&
+        Number.isFinite(position.xCm) &&
+        Number.isFinite(position.yCm) &&
+        contains(safeArea, {
+          ...getCachedProductionBounds(sorted[index]),
+          xCm: position.xCm,
+          yCm: position.yCm
+        })
+    )
+  )
+    return sorted.map((placed, index) => moveToBounds(placed, rust[index]))
+
+  let free: Bounds[] = [{ ...safeArea }]
+  for (const placed of fixed) {
+    free = subtractFootprint(free, getCachedProductionBounds(placed), spacingCm)
+  }
+  const relocated: PlacedPiece[] = []
   for (const placed of sorted) {
     const bounds = getCachedProductionBounds(placed)
     let best: { xCm: number; yCm: number; distance: number } | null = null
@@ -188,16 +248,21 @@ export function relocatePlacedPiecesNearest(
       if (!best || distance < best.distance - GEOMETRY_EPSILON_CM) best = { xCm, yCm, distance }
     }
     if (!best) return null
-    const productionBoundsCm = { ...bounds, xCm: best.xCm, yCm: best.yCm }
-    relocated.push({
-      ...placed,
-      xCm: placed.xCm + best.xCm - bounds.xCm,
-      yCm: placed.yCm + best.yCm - bounds.yCm,
-      productionBoundsCm
-    })
-    free = subtractFootprint(free, productionBoundsCm, spacingCm)
+    const next = moveToBounds(placed, best)
+    relocated.push(next)
+    free = subtractFootprint(free, next.productionBoundsCm, spacingCm)
   }
   return relocated
+}
+
+function moveToBounds(placed: PlacedPiece, { xCm, yCm }: Pick<Bounds, 'xCm' | 'yCm'>) {
+  const bounds = getCachedProductionBounds(placed)
+  return {
+    ...placed,
+    xCm: placed.xCm + xCm - bounds.xCm,
+    yCm: placed.yCm + yCm - bounds.yCm,
+    productionBoundsCm: { ...bounds, xCm, yCm }
+  }
 }
 
 function nearestCoordinate(
@@ -223,6 +288,97 @@ function nearestCoordinate(
 type Bounds = { xCm: number; yCm: number; widthCm: number; heightCm: number }
 type PlacementOption = { footprint: Bounds; rotation: 0 | 90 }
 type AvailablePlacement = PlacementOption & { xCm: number; yCm: number }
+
+function materializePlacement(
+  piece: PiecePreset,
+  placement: AvailablePlacement,
+  sheetIndex: number
+) {
+  const placed = createPlacedPieceFromPreset(
+    piece,
+    placement.xCm - placement.footprint.xCm,
+    placement.yCm - placement.footprint.yCm,
+    placement.rotation
+  )
+  return {
+    ...placed,
+    sheetIndex,
+    productionBoundsCm: getPlacedPresetProductionBounds(placed, piece)
+  }
+}
+
+/** The Rust result must still fit the real transformed artwork and cut contour. */
+function verifyRustArrangement(
+  value: unknown,
+  runs: { piece: PiecePreset; options: PlacementOption[]; copies: number }[],
+  retained: { sheetIndex: number; bounds: Bounds }[],
+  safeArea: Bounds,
+  spacing: number
+): { pieces: PlacedPiece[]; unplaced?: PiecePreset } | undefined {
+  if (!value || typeof value !== 'object') return
+  const { placements, firstUnplacedRun } = value as {
+    placements?: (AvailablePlacement & { runIndex: number; sheetIndex: number })[]
+    firstUnplacedRun?: number | null
+  }
+  if (!Array.isArray(placements) || placements.length > MAX_CUTTER_JOB_COPIES) return
+  const next: PlacedPiece[] = []
+  const occupied = new Map<number, Bounds[]>()
+  const add = (sheet: number, bounds: Bounds) => {
+    const list = occupied.get(sheet) ?? []
+    list.push(bounds)
+    occupied.set(sheet, list)
+  }
+  let lastSheet = 0
+  for (const { sheetIndex, bounds } of retained) {
+    add(sheetIndex, bounds)
+    lastSheet = Math.max(lastSheet, sheetIndex)
+  }
+
+  let index = 0
+  for (const [runIndex, { piece, options, copies }] of runs.entries()) {
+    for (let copy = 0; copy < copies; copy += 1) {
+      if (index === placements.length) {
+        const canFitEmptySheet = findAvailablePlacement(options, [safeArea], safeArea, 0)
+        if (firstUnplacedRun === runIndex && !canFitEmptySheet)
+          return { pieces: next, unplaced: piece }
+        return
+      }
+      const placement = placements[index++]
+      if (
+        !placement ||
+        placement.runIndex !== runIndex ||
+        !Number.isInteger(placement.sheetIndex) ||
+        placement.sheetIndex < 0 ||
+        placement.sheetIndex > lastSheet + 1 ||
+        !Number.isFinite(placement.xCm) ||
+        !Number.isFinite(placement.yCm)
+      )
+        return
+      const option = options.find(({ rotation }) => rotation === placement.rotation)
+      if (!option) return
+      const { sheetIndex, xCm, yCm } = placement
+      const materialized = materializePlacement(piece, { ...option, xCm, yCm }, sheetIndex)
+      const bounds = materialized.productionBoundsCm
+      if (
+        !contains(safeArea, bounds) ||
+        Math.abs(bounds.xCm - xCm) > GEOMETRY_EPSILON_CM ||
+        Math.abs(bounds.yCm - yCm) > GEOMETRY_EPSILON_CM ||
+        (occupied.get(sheetIndex) ?? []).some(
+          (other) =>
+            bounds.xCm < other.xCm + other.widthCm + spacing - GEOMETRY_EPSILON_CM &&
+            bounds.xCm + bounds.widthCm + spacing > other.xCm + GEOMETRY_EPSILON_CM &&
+            bounds.yCm < other.yCm + other.heightCm + spacing - GEOMETRY_EPSILON_CM &&
+            bounds.yCm + bounds.heightCm + spacing > other.yCm + GEOMETRY_EPSILON_CM
+        )
+      )
+        return
+      lastSheet = Math.max(lastSheet, sheetIndex)
+      add(sheetIndex, bounds)
+      next.push(materialized)
+    }
+  }
+  if (index === placements.length && firstUnplacedRun === null) return { pieces: next }
+}
 
 function getPlacementOptions(piece: PiecePreset, settings: CutterSheetSettings): PlacementOption[] {
   const rotations: Array<0 | 90> = settings.allowRotation && piece.rotationAllowed ? [0, 90] : [0]

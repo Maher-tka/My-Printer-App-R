@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import { PDFDocument, type PDFPage, rgb } from 'pdf-lib'
 import type {
   BookletSheet,
@@ -129,7 +130,7 @@ export async function exportBookletPdf(
     message: 'Creating print-ready PDF'
   })
 
-  const bytes = await pdf.save({
+  const bytes = await saveGeneratedPdf(pdf, {
     useObjectStreams: settings.exportQuality === 'standard',
     addDefaultPage: false
   })

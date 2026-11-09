@@ -2,6 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 import { zip } from 'fflate'
 import { loadPdfDocument } from '../booklet-montage/lib/pdfWorker'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { saveGeneratedPdf } from '../../pdf/saveGeneratedPdf'
 import {
   fileStem,
   parsePageGroups,
@@ -200,7 +201,7 @@ export async function imagesToPdf(
     }
     progress(index + 1, inputs.length)
   }
-  return result.save()
+  return saveGeneratedPdf(result)
 }
 
 async function convertFromPdf(
@@ -253,7 +254,7 @@ async function convertFromPdf(
             .drawImage(image, { x: 0, y: 0, width: rendered.width, height: rendered.height })
           progress(index + 1, pages.length)
         }
-        const bytes = await result.save()
+        const bytes = await saveGeneratedPdf(result)
         return {
           name: `${name}-compressed.pdf`,
           bytes: bytes.length < input.bytes.length ? bytes : input.bytes.slice(),

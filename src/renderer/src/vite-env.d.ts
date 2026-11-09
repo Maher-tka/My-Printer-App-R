@@ -92,6 +92,7 @@ declare global {
   interface Window {
     printerApp?: {
       isAppRPreview?: boolean
+      readRustLayout?: () => Promise<Uint8Array | null>
       cutterRustPreflight?: {
         enabled: boolean
         check: (
@@ -121,6 +122,13 @@ declare global {
         ) => Promise<{ status: string; warning?: string }>
       }
       pdf: {
+        encodeGenerated?: (
+          request: import('../../shared/pdf-files').GeneratedPdfEncodeRequest
+        ) => Promise<Uint8Array | null>
+        rebuildPages?: (
+          request: import('../../shared/pdf-files').PdfPageRebuildRequest
+        ) => Promise<Uint8Array[] | null>
+        optimizeLossless?: (bytes: Uint8Array) => Promise<Uint8Array | null>
         machineMemory: () => Promise<import('../../shared/pdf-memory').PdfMachineMemory>
         selectFiles: (
           kind: import('../../shared/pdf-files').PdfPickerKind

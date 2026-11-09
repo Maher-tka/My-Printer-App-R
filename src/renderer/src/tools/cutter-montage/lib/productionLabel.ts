@@ -1,5 +1,6 @@
 import type { CutterProject, ProductionLabelPosition, ProductionLabelSize } from '../types'
 import { escapeXml } from './cutlineGenerator'
+import { APP_R_PRODUCT_NAME } from '../../../../../shared/app-identity'
 
 const CM_TO_MM = 10
 
@@ -75,7 +76,7 @@ export function getProductionLabelLines(project: CutterProject, date = new Date(
     `Pieces: ${project.placedPieces.length} placed / ${project.pieces.length} designs`,
     `Mode: ${project.exportSettings.preset ?? project.exportSettings.mode ?? 'print-cut'}`,
     `Spot: ${project.exportSettings.strokeName}`,
-    `App: ${project.productionInfo?.appName ?? 'My Printer App by Maher Tka'}`,
+    `App: ${project.productionInfo?.appName ?? APP_R_PRODUCT_NAME}`,
     `Designs: ${designCount}`
   ]
 }

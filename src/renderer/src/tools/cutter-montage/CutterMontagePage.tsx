@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { badgeVariants } from '@/components/ui/badge'
 import { WorkflowHint } from '@/components/ui/workflow-hint'
 import { Card, CardContent } from '@/components/ui/card'
 import { createProjectPrinterJob } from '@/jobs/projectJob'
@@ -30,6 +31,7 @@ import type {
   ProjectMetadata
 } from '@/types/projects'
 import type { UnsavedChangesAction } from '../../../../shared/project-types'
+import { APP_R_PRODUCT_NAME } from '../../../../shared/app-identity'
 import { CutterToolbar } from './components/CutterToolbar'
 import { CutlineInspector } from './components/CutlineInspector'
 import { ExportCutterPanel } from './components/ExportCutterPanel'
@@ -46,8 +48,16 @@ import { TARGET_CUTTER_LABEL, TARGET_CUTTER_PROFILE } from './lib/cutterDevicePr
 import { getDefaultCutterExportSettings } from './lib/exportPresets'
 import { resizeFinishedStickerWidth } from './lib/stickerCutterAdapter'
 import { getCutlineInspectorState } from './lib/cutlineValidation'
-import { getProductionSheetLayoutGroups } from './lib/productionSheetGroups'
-import { getProductionSheetCount, getProductionSheetProjects } from './lib/productionSheets'
+import {
+  getProductionPlacementSignature,
+  getProductionSheetLayoutGroups
+} from './lib/productionSheetGroups'
+import {
+  getPlacedSheetIndex,
+  getProductionSheetCount,
+  getProductionSheetProjects
+} from './lib/productionSheets'
+import { canRepairPlacements } from './lib/repairPlacements'
 import type { CutterProject } from './types'
 
 interface PendingCutterImageImport {
@@ -96,7 +106,9 @@ export function CutterMontagePage({
     cutter.importDesignFiles
   )
   const consumedImageImportIdsRef = useRef(new Set<number>())
-  const [step, setStep] = useState<'prepare' | 'cut' | 'quantity' | 'layout'>('prepare')
+  const [step, setStep] = useState<'prepare' | 'cut' | 'quantity' | 'layout'>(() =>
+    openedProject?.project.payload.mode === 'montage-sheet' ? 'layout' : 'prepare'
+  )
   const cutlinesReady = useMemo(
     () =>
       cutter.pieces.every((piece) => {
@@ -191,6 +203,58 @@ export function CutterMontagePage({
     },
     [productionLayoutCount]
   )
+  const blockingCheckCount = cutter.preflight.issues.filter(
+    (issue) => issue.severity === 'error'
+  ).length
+  const warningCheckCount = cutter.preflight.issues.filter(
+    (issue) => issue.severity === 'warning'
+  ).length
+  const placementRepairAvailable =
+    !projectIsBusy &&
+    !cutter.fineCutBusy &&
+    !cutter.printBusy &&
+    !cutter.isPdfImportBusy &&
+    canRepairPlacements(cutter.placedPieces, cutter.preflight)
+
+  function locatePreflightPieces(ids: string[]): void {
+    const affected = new Set(ids)
+    const first = cutter.placedPieces.find((piece) => affected.has(piece.id))
+    if (!first) return
+    const physicalSheet = getPlacedSheetIndex(first)
+    const layout = productionLayouts.find((item) => item.sheetIndices.includes(physicalSheet))
+    if (!layout) return
+    const signatures = new Set(
+      cutter.placedPieces
+        .filter((piece) => affected.has(piece.id) && getPlacedSheetIndex(piece) === physicalSheet)
+        .map(getProductionPlacementSignature)
+    )
+    cutter.selectPlacedPieces(
+      layout.placedPieces
+        .filter((piece) =>
+          layout.templateSheetIndex === physicalSheet
+            ? affected.has(piece.id)
+            : signatures.has(getProductionPlacementSignature(piece))
+        )
+        .map(({ id }) => id)
+    )
+    setPrintPreview(false)
+    selectProductionSheet(layout.layoutIndex)
+    requestAnimationFrame(() => {
+      const canvas = productionSheetRefs.current[layout.layoutIndex]?.querySelector<HTMLElement>(
+        '[data-production-sheet-canvas]'
+      )
+      canvas?.scrollIntoView({ block: 'nearest' })
+      canvas?.focus({ preventScroll: true })
+    })
+  }
+
+  function editPreflightCutline(ids: string[]): void {
+    const placed = cutter.placedPieces.find(({ id }) => ids.includes(id))
+    if (!placed) return
+    cutter.editPiece(placed.presetId)
+    changeStep('cut')
+    requestAnimationFrame(() => editorWorkspaceRef.current?.focus())
+  }
 
   useEffect(() => {
     if (!initialImageImport || consumedImageImportIdsRef.current.has(initialImageImport.id)) {
@@ -239,7 +303,7 @@ export function CutterMontagePage({
       exportSettings: cutter.exportSettings,
       productionInfo: {
         jobName: projectName,
-        appName: 'My Printer App by Maher Tka',
+        appName: APP_R_PRODUCT_NAME,
         targetCutterProfileId: TARGET_CUTTER_PROFILE.id,
         targetCutterLabel: TARGET_CUTTER_LABEL,
         integrationMode: TARGET_CUTTER_PROFILE.integrationMode
@@ -417,6 +481,13 @@ export function CutterMontagePage({
 
   useEffect(() => () => onProjectSessionChange(null), [onProjectSessionChange])
 
+  const printCutPdf = (cutter.exportSettings.mode ?? 'print-cut') === 'print-cut'
+  const cutterPdfLabel = printCutPdf
+    ? window.printerApp?.isAppRPreview === true
+      ? 'Export PDF proof'
+      : 'Export Illustrator PDF'
+    : 'Export PDF'
+
   return (
     // Let the page scroll on short displays instead of squeezing the work canvas.
     <div className="workspace-shell cutter-workspace mx-auto flex w-full min-w-0 max-w-none flex-col overflow-hidden lg:h-full lg:min-h-[680px]">
@@ -450,6 +521,7 @@ export function CutterMontagePage({
             }
           }}
           exportPdf={{
+            label: cutterPdfLabel,
             disabled: pngContourOpen || stickerMakerOpen || !cutter.canExport || projectIsBusy,
             isBusy: cutter.fineCutBusy && !cutter.printBusy,
             onExport: () => {
@@ -556,9 +628,11 @@ export function CutterMontagePage({
                         ? 'Set the copies you need, then continue to arrange the sheet.'
                         : !cutter.placedPieces.length
                           ? 'Arrange copies to create your production layout.'
-                          : !cutter.canExport
+                          : blockingCheckCount > 0
                             ? 'Open Checks to resolve the layout issues before exporting.'
-                            : 'Review the sheet preview, then export your production PDF.'}
+                            : warningCheckCount > 0
+                              ? 'Review the warnings in Checks before export.'
+                              : 'Review the sheet preview, then export your production PDF.'}
               </WorkflowHint>
               {cutter.error && (
                 <div
@@ -593,7 +667,7 @@ export function CutterMontagePage({
                     key={item}
                     size="sm"
                     variant={
-                      item === 'checks' && cutter.placedPieces.length > 0 && !cutter.canExport
+                      item === 'checks' && cutter.placedPieces.length > 0 && blockingCheckCount > 0
                         ? 'default'
                         : panel === item
                           ? 'selected'
@@ -601,6 +675,11 @@ export function CutterMontagePage({
                     }
                     aria-expanded={panel === item}
                     aria-controls="cutter-workspace-panel"
+                    aria-label={
+                      item === 'checks'
+                        ? `${t('Checks')} · ${blockingCheckCount} ${t(blockingCheckCount === 1 ? 'error' : 'errors')}, ${warningCheckCount} ${t(warningCheckCount === 1 ? 'warning' : 'warnings')}`
+                        : undefined
+                    }
                     onClick={() => setPanel(panel === item ? null : item)}
                   >
                     {t(
@@ -610,11 +689,22 @@ export function CutterMontagePage({
                         checks: 'Checks'
                       }[item]
                     )}
+                    {item === 'checks' && (blockingCheckCount > 0 || warningCheckCount > 0) && (
+                      <span
+                        className={badgeVariants({
+                          variant: blockingCheckCount ? 'secondary' : 'warning',
+                          className: 'px-1.5 py-0'
+                        })}
+                        aria-hidden="true"
+                      >
+                        {blockingCheckCount || warningCheckCount}
+                      </span>
+                    )}
                   </Button>
                 ))}
 
                 <span
-                  className="ms-auto min-w-0 max-w-full truncate text-xs text-muted-foreground"
+                  className="ms-auto min-w-0 max-w-full flex-1 basis-44 break-words text-end text-xs text-muted-foreground"
                   role="status"
                   aria-live="polite"
                 >
@@ -742,12 +832,6 @@ export function CutterMontagePage({
                               onSheetChange={cutter.updateSheet}
                               onPresetChange={cutter.applyExportPreset}
                               onExportSvg={cutter.handleExportSvg}
-                              onExportPdf={() => {
-                                setProjectMessage(null)
-                                void cutter.handleExportPdf(
-                                  productionLayouts[previewSheetIndex]?.templateSheetIndex ?? 0
-                                )
-                              }}
                               onExportEps={cutter.handleExportEps}
                               onBatchExport={cutter.handleBatchExport}
                             />
@@ -755,17 +839,30 @@ export function CutterMontagePage({
                         )}
                         {panel === 'checks' && (
                           <>
-                            <CutlineInspector
-                              showPrecision={step !== 'cut'}
-                              showCreationActions={step !== 'cut'}
-                              piece={cutter.activePiece}
-                              onPieceChange={cutter.updatePiece}
-                            />
                             <PreflightPanel
                               report={cutter.preflight}
-                              placedCount={cutter.placedPieces.length}
+                              canRepair={placementRepairAvailable}
+                              onRepair={() => {
+                                setProjectMessage(null)
+                                return cutter.fixPlacementIssues()
+                              }}
+                              onLocate={locatePreflightPieces}
+                              onEditCutline={editPreflightCutline}
                             />
                             <SheetUsageStats project={cutterProject} />
+                            {cutter.activePiece && (
+                              <details className="rounded-md border p-3">
+                                <summary className="cursor-pointer text-sm font-medium">
+                                  {t('Inspect selected cut line')}
+                                </summary>
+                                <div className="pt-3">
+                                  <CutlineInspector
+                                    piece={cutter.activePiece}
+                                    onPieceChange={cutter.updatePiece}
+                                  />
+                                </div>
+                              </details>
+                            )}
                           </>
                         )}
                       </div>
@@ -801,42 +898,40 @@ export function CutterMontagePage({
                       />
                     ) : (
                       <div className="flex h-full min-h-0 min-w-0 flex-col">
-                        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1">
-                          <div className="text-sm">
-                            <strong>
-                              {productionLayoutCount} unique sheet layout
-                              {productionLayoutCount === 1 ? '' : 's'} for {productionSheetCount}{' '}
-                              physical sheet{productionSheetCount === 1 ? '' : 's'}
-                            </strong>
-                            <span className="mt-1 block text-xs text-muted-foreground">
-                              {cutter.placedPieces.length} total copies · Select a sticker on the
-                              left to set copies and finished width · Layout {previewSheetIndex + 1}{' '}
-                              selected for Mimaki package review
-                            </span>
+                        {productionLayoutCount > 1 && (
+                          <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                              <strong>
+                                {t('Layout')} {previewSheetIndex + 1} / {productionLayoutCount}
+                              </strong>
+                              <span className="text-xs text-muted-foreground">
+                                {productionSheetCount} {t('physical sheets')}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="outline"
+                                disabled={previewSheetIndex === 0}
+                                onClick={() => selectProductionSheet(previewSheetIndex - 1, true)}
+                                aria-label={t('Select previous production layout')}
+                              >
+                                <ChevronLeft />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="outline"
+                                disabled={previewSheetIndex >= productionLayoutCount - 1}
+                                onClick={() => selectProductionSheet(previewSheetIndex + 1, true)}
+                                aria-label={t('Select next production layout')}
+                              >
+                                <ChevronRight />
+                              </Button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="outline"
-                              disabled={previewSheetIndex === 0}
-                              onClick={() => selectProductionSheet(previewSheetIndex - 1, true)}
-                              aria-label="Select previous production layout"
-                            >
-                              <ChevronLeft />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="outline"
-                              disabled={previewSheetIndex >= productionLayoutCount - 1}
-                              onClick={() => selectProductionSheet(previewSheetIndex + 1, true)}
-                              aria-label="Select next production layout"
-                            >
-                              <ChevronRight />
-                            </Button>
-                          </div>
-                        </div>
+                        )}
                         <div className="min-h-0 flex-1" data-production-sheet-stack="false">
                           {productionLayouts
                             .filter((layout) => layout.layoutIndex === previewSheetIndex)

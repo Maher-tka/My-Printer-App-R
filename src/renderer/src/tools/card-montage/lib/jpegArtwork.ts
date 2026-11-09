@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   PDFName,
@@ -168,7 +169,7 @@ export async function createCardJpegPdf(bytes: Uint8Array): Promise<Uint8Array> 
     drawObject(key),
     popGraphicsState()
   )
-  return doc.save()
+  return saveGeneratedPdf(doc)
 }
 
 export async function loadCardJpegArtwork(file: File): Promise<CardArtwork> {

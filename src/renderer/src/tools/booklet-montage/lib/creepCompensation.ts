@@ -1,4 +1,5 @@
 import type { BookletSide, CreepPaperPreset, CreepSettings, CreepCompensationMode } from '../types'
+import { runRustCreepTotal, runRustSheetCreep } from '../../../rust-layout/engine'
 
 export const MAX_CREEP_MM = 25
 export const UNUSUALLY_HIGH_CREEP_MM = 5
@@ -61,6 +62,16 @@ export function calculateTotalCreep(settings: CreepSettings, sheetCount: number)
   if (!settings.enabled) {
     return 0
   }
+  const mode = settings.mode === 'automatic' ? 1 : settings.mode === 'manual' ? 2 : 0
+  const rust = runRustCreepTotal(
+    mode,
+    sheetCount,
+    settings.measuredTotalCreepMm,
+    settings.manualTotalCreepMm,
+    settings.paperCaliperMm,
+    settings.calibrationMultiplier
+  )
+  if (rust !== undefined) return rust
 
   if (settings.mode === 'automatic') {
     return calculateEstimatedTotalCreep(
@@ -116,7 +127,10 @@ export function calculateSheetCreep(
   sheetCount: number,
   totalCreepMm: number
 ): number {
-  return clampCreep(clampCreep(totalCreepMm) * calculateCreepProgress(sheetIndex, sheetCount))
+  return (
+    runRustSheetCreep(sheetIndex, sheetCount, totalCreepMm) ??
+    clampCreep(clampCreep(totalCreepMm) * calculateCreepProgress(sheetIndex, sheetCount))
+  )
 }
 
 /**

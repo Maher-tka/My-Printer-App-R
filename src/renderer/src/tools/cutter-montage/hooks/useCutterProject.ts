@@ -1,6 +1,9 @@
 import { getPrintResultMessage, printPdf } from '@/print/printPdf'
 import { createFineCutHandoff } from '../lib/finecutHandoff'
-import { getCutterSheetPdfFileName } from '../../../../../shared/illustrator-pdf-export'
+import {
+  getCutterProofPdfFileName,
+  getCutterSheetPdfFileName
+} from '../../../../../shared/illustrator-pdf-export'
 import { getProductionSheetLayoutGroups } from '../lib/productionSheetGroups'
 import { createIllustratorPdfExport, createIllustratorPdfBatch } from '../lib/illustratorPdfExport'
 import { getOrderLayoutSignature, rebuildOrderLayout } from '../lib/orderLayout'
@@ -50,6 +53,8 @@ import { exportCutterSvg } from '../lib/svgExport'
 import { synchronizePieceEditorModel } from '../lib/editorObjects'
 import { createStickerCutterAssets, type StickerSendOrder } from '../lib/stickerCutterAdapter'
 import { runCutterPreflight, type CutterPreflightReport } from '../lib/preflight'
+import { repairPlacements } from '../lib/repairPlacements'
+import { APP_R_PRODUCT_NAME } from '../../../../../shared/app-identity'
 import { checkCutterExportPreflight } from '../lib/rustCutterPreflight'
 import type { CutterPdfImportSession } from '../lib/pdfImport'
 import { ImportOperationGuard } from '../lib/importOperation'
@@ -192,10 +197,12 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
   addPiecesToSheet: (pieceIds: string[]) => void
   runAutoArrange: () => void
   runAutoArrangeForPieces: (pieceIds: string[]) => void
+  fixPlacementIssues: () => boolean
   undoAutoArrange: () => void
   deleteUnusedPieces: () => void
   createTestMontage: (count?: number) => void
   selectPlacedPiece: (pieceId: string, additive: boolean) => void
+  selectPlacedPieces: (pieceIds: string[]) => void
   movePlacedPiece: (pieceId: string, xCm: number, yCm: number) => void
   resizePlacedPiece: (pieceId: string, widthCm: number, heightCm: number) => void
   duplicatePlacedPieces: (pieceIds: string[]) => void
@@ -405,7 +412,7 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
           pieces[0]?.displayName ??
           sources[0]?.displayName ??
           'Untitled Cutter Job',
-        appName: 'My Printer App by Maher Tka'
+        appName: APP_R_PRODUCT_NAME
       }
     }),
     [exportSettings, initialProject?.metadata.jobName, layers, pieces, placedPieces, sheet, sources]
@@ -1165,6 +1172,33 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
     [arrangePieces, pieces]
   )
 
+  const fixPlacementIssues = useCallback((): boolean => {
+    const current = placedPiecesRef.current
+    const repairProject = { ...project, placedPieces: current }
+    const report = current === project.placedPieces ? preflight : runCutterPreflight(repairProject)
+    try {
+      const result = repairPlacements(repairProject, report)
+      if ('error' in result) {
+        setError(result.error)
+        return false
+      }
+      autoArrangeUndoSnapshotRef.current = createAutoArrangeUndoSnapshot(
+        current,
+        repackWarningPieceIdsRef.current,
+        piecesRef.current,
+        sheetRef.current
+      )
+      placedPiecesRef.current = result.placements
+      setPlacedPieces(result.placements)
+      setError(null)
+      setStatus('Repaired the affected placements. Review the sheet before export.')
+      return true
+    } catch (failure) {
+      setError(getErrorMessage(failure))
+      return false
+    }
+  }, [project, preflight])
+
   const undoAutoArrange = useCallback((): void => {
     const snapshot = autoArrangeUndoSnapshotRef.current
     if (!snapshot) return
@@ -1483,7 +1517,11 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
       try {
         setError(null)
         if (!confirmPreflight(preflight)) return
-        if ((project.exportSettings.mode ?? 'print-cut') === 'print-cut') {
+        fineCutPending.current = true
+        setFineCutBusy(true)
+        const printCut = (project.exportSettings.mode ?? 'print-cut') === 'print-cut'
+        const layeredProof = printCut && window.printerApp?.isAppRPreview === true
+        if (printCut && !layeredProof) {
           if (!window.printerApp?.runtime?.exportIllustratorPdf)
             throw new Error(
               'Open the updated Windows desktop app to export an editable Illustrator PDF.'
@@ -1496,8 +1534,6 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
             throw new Error(
               'Print + Cut PDF requires artwork, cut paths and registration marks. Enable all three, or select Print only.'
             )
-          fineCutPending.current = true
-          setFineCutBusy(true)
           setStatus('Exporting native Illustrator layers and verifying the saved PDF...')
           const result = await window.printerApp.runtime.exportIllustratorPdf(
             await createIllustratorPdfExport(project, sheetIndex)
@@ -1519,11 +1555,13 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
         const result = await exportCutterPdf(getSingleProductionSheetProject(project, sheetIndex))
         await saveExport({
           ...result,
-          fileName: getCutterSheetPdfFileName(
-            index + 1,
-            groups[index].repeatCount,
-            project.exportSettings.mode
-          )
+          fileName: layeredProof
+            ? getCutterProofPdfFileName(index + 1)
+            : getCutterSheetPdfFileName(
+                index + 1,
+                groups[index].repeatCount,
+                project.exportSettings.mode
+              )
         })
       } catch (exportError) {
         setError(getErrorMessage(exportError))
@@ -1823,10 +1861,12 @@ export function useCutterProject(initialProject?: PrinterProjectFile<CutterProje
     addPiecesToSheet,
     runAutoArrange,
     runAutoArrangeForPieces,
+    fixPlacementIssues,
     undoAutoArrange,
     deleteUnusedPieces,
     createTestMontage,
     selectPlacedPiece,
+    selectPlacedPieces: setSelectedPlacedIds,
     movePlacedPiece,
     resizePlacedPiece,
     duplicatePlacedPieces,

@@ -148,6 +148,9 @@ export interface PrinterPreferencesApi {
   save(preferences: PrinterPreferences): Promise<PrinterSettingsSnapshot>
   capture(request: CaptureDriverPresetRequest): Promise<CaptureDriverPresetResult>
   remove(id: string): Promise<PrinterSettingsSnapshot>
+  applyTransfer?(
+    request: import('./portable-settings.js').PortablePrinterTransferRequest
+  ): Promise<PrinterSettingsSnapshot>
 }
 export function appPrintingOption(toolId?: string): string {
   const id = `tool:${toolId}`

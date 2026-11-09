@@ -5,7 +5,10 @@ import { Button } from '@/components/ui/button'
 import { ToolSettingsTabs } from '../../shared/ToolSettingsTabs'
 import { CUTTER_EXPORT_PRESETS, type CutterExportPresetId } from '../lib/exportPresets'
 import { TARGET_CUTTER_LABEL } from '../lib/cutterDeviceProfile'
-import { getCutterSheetPdfFileName } from '../../../../../shared/illustrator-pdf-export'
+import {
+  getCutterProofPdfFileName,
+  getCutterSheetPdfFileName
+} from '../../../../../shared/illustrator-pdf-export'
 import type {
   CutterExportSettings,
   CutterSheetSettings,
@@ -22,7 +25,6 @@ interface ExportCutterPanelProps {
   onExportAllSheetPdfs?: () => void
   canExport: boolean
   onExportSvg: () => void
-  onExportPdf: () => void
   onExportEps: () => void
   onBatchExport: () => void
   settings: CutterExportSettings
@@ -42,7 +44,6 @@ export function ExportCutterPanel({
   onExportAllSheetPdfs,
   canExport,
   onExportSvg,
-  onExportPdf,
   onExportEps,
   onBatchExport,
   settings,
@@ -56,7 +57,13 @@ export function ExportCutterPanel({
 
   const label = sheet.productionLabel!
   const registration = sheet.registrationMarks!
-  const nativePdf = (settings.mode ?? 'print-cut') === 'print-cut'
+  const previewOnly = window.printerApp?.isAppRPreview === true
+  const printCut = (settings.mode ?? 'print-cut') === 'print-cut'
+  const nativePdf = printCut && !previewOnly
+  const layeredProof = printCut && previewOnly
+  const fileName = layeredProof
+    ? getCutterProofPdfFileName(layoutNumber)
+    : getCutterSheetPdfFileName(layoutNumber, repeatCount, settings.mode)
 
   return (
     <section className="space-y-3" aria-label="Production export options">
@@ -246,37 +253,31 @@ export function ExportCutterPanel({
                     ? 'Print-only PDF contains artwork and marks. Choose Illustrator Print + Cut PDF to include editable cutting paths.'
                     : 'Uses the selected output mode. Customer preview contours are not production cutting paths.'}
               </p>
-              <div className="space-y-2 rounded-lg border p-3">
-                <strong className="text-sm">Cutting on the work PC</strong>
-                <p className="text-xs text-muted-foreground">
-                  Prepare layout {layoutNumber} in Illustrator with native artwork, cut and
-                  registration layers. Print its generated PDF, then use FineCut Plot and Detect
-                  Mark with the USB cutter.
-                </p>
-                <Button
-                  className="h-auto min-h-9 w-full whitespace-normal py-2 text-center"
-                  type="button"
-                  variant="outline"
-                  disabled={!canExport || fineCutBusy}
-                  onClick={onPrepareFineCut}
-                >
-                  {fineCutBusy ? 'Preparing in Illustrator...' : 'Prepare in Illustrator / FineCut'}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  This prepares files and opens Illustrator. It does not send a cut or bypass
-                  FineCut activation. Standalone USB cutting is not yet implemented.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onBatchExport}
-                disabled={!canExport}
-                className="h-auto min-h-9 whitespace-normal py-2 text-center"
-              >
-                <FolderDown data-icon="inline-start" />
-                {t('Export Mimaki Job Folder')}
-              </Button>
+              {!previewOnly && (
+                <div className="space-y-2 rounded-lg border p-3">
+                  <strong className="text-sm">Cutting on the work PC</strong>
+                  <p className="text-xs text-muted-foreground">
+                    Prepare layout {layoutNumber} in Illustrator with native artwork, cut and
+                    registration layers. Print its generated PDF, then use FineCut Plot and Detect
+                    Mark with the USB cutter.
+                  </p>
+                  <Button
+                    className="h-auto min-h-9 w-full whitespace-normal py-2 text-center"
+                    type="button"
+                    variant="outline"
+                    disabled={!canExport || fineCutBusy}
+                    onClick={onPrepareFineCut}
+                  >
+                    {fineCutBusy
+                      ? 'Preparing in Illustrator...'
+                      : 'Prepare in Illustrator / FineCut'}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    This prepares files and opens Illustrator. It does not send a cut or bypass
+                    FineCut activation. Standalone USB cutting is not yet implemented.
+                  </p>
+                </div>
+              )}
               <p className="text-xs leading-5 text-muted-foreground">
                 The app-generated marks match the measured geometry and spot names in your reference
                 PDFs. FineCut mark detection still needs a physical work-PC test. Exact repeated
@@ -325,25 +326,29 @@ export function ExportCutterPanel({
           </select>
         </label>
 
-        <p className="rounded-md bg-muted/30 px-2 py-1 text-xs leading-relaxed">
-          <strong>
-            {t('Print')} {repeatCount} {repeatCount === 1 ? 'copy' : 'copies'}
-          </strong>{' '}
-          · {getCutterSheetPdfFileName(layoutNumber, repeatCount, settings.mode)}
+        <p className="rounded-md bg-muted/30 px-2 py-1 text-xs leading-relaxed break-words">
+          <bdi>{fileName}</bdi>
         </p>
-        <Button type="button" onClick={onExportPdf} disabled={!canExport} className="w-full">
-          <ActionIcon action="export" />
-          {fineCutBusy
-            ? 'Preparing PDF...'
-            : nativePdf
-              ? 'Export Illustrator PDF'
-              : t('Export PDF')}
-        </Button>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {nativePdf
             ? `Requires Adobe Illustrator. Exports displayed layout ${layoutNumber} as one page and one artboard, with four corner marks and one direction arrow. Print at 100% / Actual size.`
-            : `Save displayed layout ${layoutNumber} as one PDF page. Print-only PDF excludes cut paths. Print at 100% / Actual size.`}
+            : layeredProof
+              ? t(
+                  'Use Export PDF proof to inspect the artwork, marks and cut contours for this layout.'
+                )
+              : `Save displayed layout ${layoutNumber} as one PDF page. Print-only PDF excludes cut paths. Print at 100% / Actual size.`}
         </p>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onBatchExport}
+          disabled={!canExport}
+          className="h-auto min-h-9 w-full whitespace-normal py-2 text-center"
+        >
+          <FolderDown aria-hidden="true" />
+          {t('Export Mimaki Job Folder')}
+        </Button>
 
         {nativePdf && onExportAllSheetPdfs && (
           <Button
@@ -357,16 +362,16 @@ export function ExportCutterPanel({
             {t('Export all')} {layoutCount} sheet PDF{layoutCount === 1 ? '' : 's'} separately
           </Button>
         )}
-        <p className="rounded-md border bg-muted/30 p-2 text-xs leading-relaxed text-muted-foreground">
-          Operator:{' '}
-          <strong>{getCutterSheetPdfFileName(layoutNumber, repeatCount, settings.mode)}</strong>{' '}
-          means print this sheet{' '}
-          <strong>
-            {repeatCount} {repeatCount === 1 ? 'time' : 'times'}
-          </strong>
-          . Each unique sheet is a separate one-page PDF. Identical sheets share one file; x6 means
-          six printed copies. Print at 100% / Actual size.
-        </p>
+        {!layeredProof && (
+          <p className="rounded-md border bg-muted/30 p-2 text-xs leading-relaxed text-muted-foreground">
+            Operator: <strong>{fileName}</strong> means print this sheet{' '}
+            <strong>
+              {repeatCount} {repeatCount === 1 ? 'time' : 'times'}
+            </strong>
+            . Each unique sheet is a separate one-page PDF. Identical sheets share one file; x6
+            means six printed copies. Print at 100% / Actual size.
+          </p>
+        )}
       </ToolSettingsTabs>
     </section>
   )

@@ -65,6 +65,7 @@ const isAppRPreview = process.argv.includes('--app-r-preview')
 
 contextBridge.exposeInMainWorld('printerApp', {
   isAppRPreview,
+  readRustLayout: (): Promise<Uint8Array | null> => ipcRenderer.invoke('layout:rust-wasm'),
   cutterRustPreflight: {
     enabled: process.argv.includes('--app-r-rust-cutter-preflight'),
     check: (request: import('../shared/cutter-overlap-request.js').CutterOverlapRequest) =>
@@ -86,6 +87,9 @@ contextBridge.exposeInMainWorld('printerApp', {
   },
   printers: {
     get: () => ipcRenderer.invoke('printers:get'),
+    applyTransfer: (
+      request: import('../shared/portable-settings.js').PortablePrinterTransferRequest
+    ) => ipcRenderer.invoke('printers:apply-transfer', request),
     save: (preferences: import('../shared/printer-preferences.js').PrinterPreferences) =>
       ipcRenderer.invoke('printers:save', preferences),
     capture: (request: import('../shared/printer-preferences.js').CaptureDriverPresetRequest) =>
@@ -97,6 +101,14 @@ contextBridge.exposeInMainWorld('printerApp', {
   },
   platform: process.platform,
   pdf: {
+    encodeGenerated: (
+      request: import('../shared/pdf-files.js').GeneratedPdfEncodeRequest
+    ): Promise<Uint8Array | null> => ipcRenderer.invoke('pdf:rust-encode-generated', request),
+    rebuildPages: (
+      request: import('../shared/pdf-files.js').PdfPageRebuildRequest
+    ): Promise<Uint8Array[] | null> => ipcRenderer.invoke('pdf:rust-pages', request),
+    optimizeLossless: (bytes: Uint8Array): Promise<Uint8Array | null> =>
+      ipcRenderer.invoke('pdf:rust-lossless', bytes),
     machineMemory: () => ipcRenderer.invoke('pdf:machine-memory'),
     selectFiles: (kind: import('../shared/pdf-files.js').PdfPickerKind) =>
       ipcRenderer.invoke('pdf:select-files', kind),

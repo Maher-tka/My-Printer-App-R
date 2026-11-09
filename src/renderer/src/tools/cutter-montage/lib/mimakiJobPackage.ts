@@ -1,4 +1,5 @@
 import type { CutterProject } from '../types'
+import { APP_R_PRODUCT_NAME } from '../../../../../shared/app-identity'
 import { TARGET_CUTTER_LABEL, TARGET_CUTTER_PROFILE } from './cutterDeviceProfile'
 import { getProductionSheetLayoutGroups } from './productionSheetGroups'
 import { getProductionSheetProject } from './productionSheets'
@@ -69,7 +70,7 @@ export function createMimakiJobManifest(
 
   return {
     schemaVersion: 2,
-    generatedBy: project.productionInfo?.appName ?? 'My Printer App by Maher Tka',
+    generatedBy: project.productionInfo?.appName ?? APP_R_PRODUCT_NAME,
     targetCutter: {
       profileId: TARGET_CUTTER_PROFILE.id,
       model: project.productionInfo?.targetCutterLabel ?? TARGET_CUTTER_LABEL

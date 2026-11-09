@@ -1,5 +1,6 @@
 import type { BookletPage, BookletReadingDirection, BookletSheet } from '../types'
 import { DEFAULT_SOLID_FILL_HEX } from './colorUtils'
+import { runRustLayout } from '../../../rust-layout/engine'
 
 export function blanksNeededForBooklet(pageCount: number): number {
   if (pageCount <= 0) {
@@ -27,45 +28,29 @@ export function generateBookletSheets<TPage>(
 
   const totalPages = pages.length
   const sheetCount = totalPages / 4
-  const sheets: BookletSheet<TPage>[] = []
+  const rtl = readingDirection === 'rtl'
+  const rustPositions = runRustLayout('bookletPositions', { count: totalPages, rtl })
+  const positions =
+    Array.isArray(rustPositions) &&
+    rustPositions.length === sheetCount &&
+    rustPositions.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === 4 &&
+        row.every((page) => Number.isInteger(page) && page >= 1 && page <= totalPages)
+    )
+      ? (rustPositions as [number, number, number, number][])
+      : undefined
   const getSlot = (pageNumber: number) => ({
     pageNumber,
     page: pages[pageNumber - 1]
   })
 
-  for (let sheetIndex = 0; sheetIndex < sheetCount; sheetIndex += 1) {
+  return Array.from({ length: sheetCount }, (_, sheetIndex) => {
     const sheetNumber = sheetIndex + 1
-    const outerLeft = totalPages - sheetIndex * 2
-    const outerRight = 1 + sheetIndex * 2
-    const innerLeft = 2 + sheetIndex * 2
-    const innerRight = totalPages - 1 - sheetIndex * 2
-
-    if (readingDirection === 'rtl') {
-      sheets.push({
-        sheetNumber,
-        physicalSheetIndex: sheetIndex,
-        physicalSheetCount: sheetCount,
-        front: {
-          sheetNumber,
-          physicalSheetIndex: sheetIndex,
-          physicalSheetCount: sheetCount,
-          side: 'front',
-          left: getSlot(outerRight),
-          right: getSlot(outerLeft)
-        },
-        back: {
-          sheetNumber,
-          physicalSheetIndex: sheetIndex,
-          physicalSheetCount: sheetCount,
-          side: 'back',
-          left: getSlot(innerRight),
-          right: getSlot(innerLeft)
-        }
-      })
-      continue
-    }
-
-    sheets.push({
+    const [frontLeft, frontRight, backLeft, backRight] =
+      positions?.[sheetIndex] ?? fallbackPagePositions(totalPages, sheetIndex, rtl)
+    return {
       sheetNumber,
       physicalSheetIndex: sheetIndex,
       physicalSheetCount: sheetCount,
@@ -74,21 +59,33 @@ export function generateBookletSheets<TPage>(
         physicalSheetIndex: sheetIndex,
         physicalSheetCount: sheetCount,
         side: 'front',
-        left: getSlot(outerLeft),
-        right: getSlot(outerRight)
+        left: getSlot(frontLeft),
+        right: getSlot(frontRight)
       },
       back: {
         sheetNumber,
         physicalSheetIndex: sheetIndex,
         physicalSheetCount: sheetCount,
         side: 'back',
-        left: getSlot(innerLeft),
-        right: getSlot(innerRight)
+        left: getSlot(backLeft),
+        right: getSlot(backRight)
       }
-    })
-  }
+    }
+  })
+}
 
-  return sheets
+function fallbackPagePositions(
+  total: number,
+  index: number,
+  rtl: boolean
+): [number, number, number, number] {
+  const outerLeft = total - index * 2
+  const outerRight = 1 + index * 2
+  const innerLeft = 2 + index * 2
+  const innerRight = total - 1 - index * 2
+  return rtl
+    ? [outerRight, outerLeft, innerRight, innerLeft]
+    : [outerLeft, outerRight, innerLeft, innerRight]
 }
 
 export function createBlankPage(sequence: number): BookletPage {

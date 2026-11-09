@@ -33,6 +33,12 @@ import {
 } from './app-r-isolation.js'
 import { registerRustPreviewHandlers } from './rust-preview-ipc.js'
 import {
+  encodeGeneratedPdfWithRust,
+  optimizePdfWithRust,
+  rebuildPdfPagesWithRust
+} from './rust-pdf-optimizer.js'
+import { configureRustFileStorage } from './rust-file-storage.js'
+import {
   assertPreviewDirectory,
   assertPreviewFilePath,
   ensurePreviewRoot
@@ -75,6 +81,17 @@ const rustWorkerPath = join(
     : join(app.getAppPath(), 'tmp', 'cargo-target', 'debug'),
   process.platform === 'win32' ? 'printer-app-r-geometry.exe' : 'printer-app-r-geometry'
 )
+configureRustFileStorage(rustWorkerPath)
+const rustLayoutPath = app.isPackaged
+  ? join(process.resourcesPath, 'rust', 'printer_app_r_geometry.wasm')
+  : join(
+      app.getAppPath(),
+      'tmp',
+      'cargo-target',
+      'wasm32-unknown-unknown',
+      'release',
+      'printer_app_r_geometry.wasm'
+    )
 const DEV_SHOW_FALLBACK_MS = 3_000
 const DEVTOOLS_OPEN_DELAY_MS = 4_000
 const DEV_JS_FLAGS = '--max-old-space-size=4096'
@@ -244,6 +261,62 @@ app
       rustBookletShadow,
       rustCutterPreflight
     )
+    ipcMain.handle('layout:rust-wasm', async (event) => {
+      if (
+        event.senderFrame !== event.sender.mainFrame ||
+        !BrowserWindow.fromWebContents(event.sender)
+      )
+        return null
+      try {
+        const bytes = await readFile(rustLayoutPath)
+        return Uint8Array.from(bytes)
+      } catch {
+        return null
+      }
+    })
+    let optimizingPdf = false
+    ipcMain.handle('pdf:rust-lossless', async (event, value: unknown) => {
+      if (
+        optimizingPdf ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !BrowserWindow.fromWebContents(event.sender)
+      )
+        return null
+      optimizingPdf = true
+      try {
+        return await optimizePdfWithRust(rustWorkerPath, value)
+      } finally {
+        optimizingPdf = false
+      }
+    })
+    ipcMain.handle('pdf:rust-pages', async (event, value: unknown) => {
+      if (
+        optimizingPdf ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !BrowserWindow.fromWebContents(event.sender)
+      )
+        return null
+      optimizingPdf = true
+      try {
+        return await rebuildPdfPagesWithRust(rustWorkerPath, value)
+      } finally {
+        optimizingPdf = false
+      }
+    })
+    ipcMain.handle('pdf:rust-encode-generated', async (event, value: unknown) => {
+      if (
+        optimizingPdf ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !BrowserWindow.fromWebContents(event.sender)
+      )
+        return null
+      optimizingPdf = true
+      try {
+        return await encodeGeneratedPdfWithRust(rustWorkerPath, value)
+      } finally {
+        optimizingPdf = false
+      }
+    })
     registerNativeFileHandlers()
     registerPdfFileHandlers()
     registerAccountHandlers()
@@ -278,7 +351,12 @@ app
         devices: [],
         presets: []
       }))
-      for (const channel of ['printers:save', 'printers:capture', 'printers:remove']) {
+      for (const channel of [
+        'printers:save',
+        'printers:capture',
+        'printers:remove',
+        'printers:apply-transfer'
+      ]) {
         ipcMain.handle(channel, () => {
           throw new Error(disabled)
         })

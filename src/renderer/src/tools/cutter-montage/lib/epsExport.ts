@@ -1,4 +1,5 @@
 import type { CutterExportResult, CutterProject } from '../types'
+import { APP_R_PRODUCT_NAME } from '../../../../../shared/app-identity'
 import { objectPath } from './pdfProductionLayers'
 import { CUT_CONTOUR_NAME } from './colorSpot'
 import { getPlacedEditorObjectRect } from './cutlineGenerator'
@@ -15,7 +16,7 @@ export function exportCutterEps(project: CutterProject): CutterExportResult {
     `%%BoundingBox: 0 0 ${Math.ceil(widthPt)} ${Math.ceil(heightPt)}`,
     `%%HiResBoundingBox: 0 0 ${widthPt} ${heightPt}`,
     `%%Title: Cutter Montage - ${CUT_CONTOUR_NAME} Only`,
-    '%%Creator: My Printer App by Maher Tka',
+    `%%Creator: ${APP_R_PRODUCT_NAME}`,
     `%%Note: EPS ${CUT_CONTOUR_NAME} Only export. Artwork is intentionally excluded.`,
     `%%DocumentCustomColors: (${CUT_CONTOUR_NAME})`,
     `%%CMYKCustomColor: 0 1 0 0 (${CUT_CONTOUR_NAME})`,

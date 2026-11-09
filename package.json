@@ -1,6 +1,6 @@
 {
   "name": "my-printer-app-r-by-maher-tka",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local-first printer-shop hub desktop app by Maher Tka.",
   "author": "Maher Tka",
   "private": true,
@@ -11,7 +11,12 @@
     "benchmark:cutter": "tsx --tsconfig tsconfig.web.json scripts/benchmark-cutter.ts",
     "benchmark:cutter:overlap": "tsx --tsconfig tsconfig.web.json scripts/benchmark-cutter-overlap.ts",
     "test:cutter:overlap": "tsx --tsconfig tsconfig.web.json src/renderer/src/tools/cutter-montage/lib/overlapPerformance.test.ts",
+    "test:cutter:repair": "tsx --tsconfig tsconfig.web.json src/renderer/src/tools/cutter-montage/lib/repairPlacements.test.ts",
     "benchmark:rust-worker": "node scripts/benchmark-rust-worker.mjs",
+    "build:rust-layout": "node scripts/build-rust-layout.mjs",
+    "test:rust:layout": "npm run build:rust-layout && tsx --tsconfig tsconfig.web.json scripts/rust-layout-parity.test.ts",
+    "test:rust:pdf": "npm run test:rust:worker && tsx scripts/rust-pdf-optimizer.test.ts && tsx scripts/rust-pdf-pages.test.ts && tsx --tsconfig tsconfig.web.json scripts/rust-generated-pdf.test.ts",
+    "test:rust:storage": "npm run test:rust:worker && tsx scripts/rust-project-storage.test.ts",
     "benchmark:rust-batch": "node scripts/benchmark-rust-batch.mjs",
     "test:rust:geometry": "node scripts/test-rust-geometry.mjs",
     "test:rust:worker": "node scripts/test-rust-worker.mjs",
@@ -27,13 +32,13 @@
     "storybook:build": "storybook build",
     "license:keygen": "tsx scripts/license-keygen.ts",
     "license:generate": "tsx src/main/license-generator-cli.ts",
-    "test": "npm run test:access && npm run test:license && npm run test:print && npm run test:exports && npm run test:booklet && npm run test:projects && npm run test:cutter && npm run test:cutter:overlap && npm run test:sticker && npm run test:hardcover && npm run test:preflight && npm run test:jobs && npm run test:backup && npm run test:sequential && npm run test:card && npm run test:fast-print && npm run test:appearance && npm run test:i18n && npm run test:updates && npm run test:pdf",
+    "test": "npm run test:access && npm run test:license && npm run test:print && npm run test:exports && npm run test:booklet && npm run test:projects && npm run test:cutter && npm run test:cutter:overlap && npm run test:cutter:repair && npm run test:sticker && npm run test:hardcover && npm run test:preflight && npm run test:jobs && npm run test:backup && npm run test:sequential && npm run test:card && npm run test:fast-print && npm run test:appearance && npm run test:i18n && npm run test:updates && npm run test:pdf",
     "test:exports": "tsx src/main/export-files.test.ts && tsx src/preload/output-autosave.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletExportReliability.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletPdfLayout.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletImageExport.test.ts",
     "test:card": "tsx src/renderer/src/tools/card-montage/lib/layout.test.ts && tsx src/renderer/src/tools/card-montage/lib/exportPdf.test.ts && tsx src/renderer/src/tools/card-montage/lib/artwork.test.ts && tsx src/renderer/src/tools/card-montage/lib/jpegArtwork.test.ts && tsx src/main/eps-import.test.ts && tsx src/renderer/src/tools/card-montage/lib/printerPreset.test.ts",
     "test:access": "tsx src/shared/cloud-access.test.ts && npm run test:access:database",
     "test:access:database": "tsx scripts/test-access-database.ts",
     "test:license": "tsx src/main/license-serial.test.ts",
-    "test:print": "tsx src/shared/print-types.test.ts && tsx src/shared/printer-preferences.test.ts && tsx src/main/printer-preferences-store.test.ts && tsx src/shared/portable-settings.test.ts && tsx src/main/portable-settings-staging.test.ts && tsx src/main/app-r-printer-storage.test.ts && tsx scripts/export-portable-settings.test.ts && tsx scripts/inspect-portable-settings.test.ts",
+    "test:print": "tsx src/shared/print-types.test.ts && tsx src/shared/printer-preferences.test.ts && tsx src/main/printer-preferences-store.test.ts && tsx src/shared/portable-settings.test.ts && tsx src/shared/portable-printer-transfer.test.ts && tsx src/main/portable-settings-staging.test.ts && tsx src/main/app-r-printer-storage.test.ts && tsx scripts/export-portable-settings.test.ts && tsx scripts/inspect-portable-settings.test.ts",
     "test:migration": "node scripts/check-migration-safety.mjs && tsx src/main/app-r-isolation.test.ts && tsx src/main/preview-write-safety.test.ts && tsx src/main/preview-project-save.test.ts && tsx src/main/preview-export.test.ts && tsx src/main/booklet-shadow-check.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/settings/inspectPortableSettingsFile.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/settings/restorePortablePreferences.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/settings/exportPortablePreferences.test.ts && tsx --tsconfig tsconfig.web.json rust-engine/fixtures/check-typescript.ts && tsx --tsconfig tsconfig.web.json scripts/check-booklet-baseline.ts && tsx --tsconfig tsconfig.web.json scripts/cutter-export-regression.ts",
     "test:booklet": "tsx src/renderer/src/tools/booklet-montage/lib/bookletImposition.test.ts && tsx src/renderer/src/tools/booklet-montage/lib/creepCompensation.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletImportReliability.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/pdfDecoderAssetConfiguration.test.ts && tsx src/renderer/src/tools/booklet-montage/lib/sharedPreviewDocumentCache.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/renderQueue.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/rustPreviewExport.test.ts",
     "test:projects": "tsx --tsconfig tsconfig.web.json src/renderer/src/projects/projectFiles.test.ts && tsx src/main/atomic-json.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/projects/recoverySave.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/shared/toolFileDrop.test.ts",
@@ -183,8 +188,16 @@
         "to": "licenses/YUNET-LICENSE.txt"
       },
       {
+        "from": "rust-engine/licenses/CLIPPER-BSL-1.0.txt",
+        "to": "licenses/CLIPPER-BSL-1.0.txt"
+      },
+      {
         "from": "tmp/cargo-target/release/printer-app-r-geometry.exe",
         "to": "rust/printer-app-r-geometry.exe"
+      },
+      {
+        "from": "tmp/cargo-target/wasm32-unknown-unknown/release/printer_app_r_geometry.wasm",
+        "to": "rust/printer_app_r_geometry.wasm"
       }
     ]
   }

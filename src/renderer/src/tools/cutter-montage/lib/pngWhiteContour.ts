@@ -1,5 +1,6 @@
 import ClipperLib from 'clipper-lib'
 import { traceMask, type StickerMakerResult } from './stickerMaker'
+import { offsetCutContours } from './contourOffset'
 
 export interface PngWhiteContourSettings {
   widthMm: number
@@ -62,10 +63,7 @@ export function makePngWhiteContourGeometry(
   const totalW = settings.widthMm + paddingMm * 2
   const totalH = sourceHeightMm + paddingMm * 2
   const offset = (mm: number) => {
-    const offsetter = new ClipperLib.ClipperOffset(2, 20)
-    offsetter.AddPaths(paths, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon)
-    const output: ClipperLib.Paths = []
-    offsetter.Execute(output, mm * 1000)
+    const output = offsetCutContours(paths, mm * 1000, 20)
     return output
       .filter((path) => ClipperLib.Clipper.Area(path) > 0)
       .map(

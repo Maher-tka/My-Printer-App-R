@@ -1,4 +1,5 @@
 import type { NumberSlot, SequentialLayout, SequentialProject, SequentialSettings } from '../types'
+import { runRustLayout } from '../../../rust-layout/engine'
 
 export function createDefaultSequentialProject(): SequentialProject {
   return {
@@ -76,14 +77,30 @@ export function getSequentialLayout(s: SequentialSettings): SequentialLayout {
   let columns = 0,
     rows = 0
   if (!errors.length) {
-    columns = Math.max(
-      0,
-      Math.floor((s.sheetWidthMm - 2 * s.marginMm + s.gapMm + 1e-8) / (s.ticketWidthMm + s.gapMm))
-    )
-    rows = Math.max(
-      0,
-      Math.floor((s.sheetHeightMm - 2 * s.marginMm + s.gapMm + 1e-8) / (s.ticketHeightMm + s.gapMm))
-    )
+    const counts = runRustLayout('gridCounts', {
+      sheetWidthMm: s.sheetWidthMm,
+      sheetHeightMm: s.sheetHeightMm,
+      widthMm: s.ticketWidthMm,
+      heightMm: s.ticketHeightMm,
+      marginMm: s.marginMm,
+      gapXMm: s.gapMm,
+      gapYMm: s.gapMm,
+      epsilon: 1e-8
+    }) as Pick<SequentialLayout, 'columns' | 'rows'> | undefined
+    columns =
+      counts?.columns ??
+      Math.max(
+        0,
+        Math.floor((s.sheetWidthMm - 2 * s.marginMm + s.gapMm + 1e-8) / (s.ticketWidthMm + s.gapMm))
+      )
+    rows =
+      counts?.rows ??
+      Math.max(
+        0,
+        Math.floor(
+          (s.sheetHeightMm - 2 * s.marginMm + s.gapMm + 1e-8) / (s.ticketHeightMm + s.gapMm)
+        )
+      )
     if (!columns || !rows)
       errors.push(
         'The ticket does not fit on the sheet. Reduce its size or margins, or use a larger sheet.'
@@ -122,6 +139,17 @@ export function getNumberSlots(
     sheetIndex >= layout.sheetCount
   )
     return []
+  const slots = runRustLayout('numberSlots', {
+    ...s,
+    columns: layout.columns,
+    rows: layout.rows,
+    sheetCount: layout.sheetCount,
+    sheetIndex,
+    stack: s.order === 'stack',
+    back: side === 'back',
+    longEdge: s.duplexFlip === 'long-edge'
+  })
+  if (Array.isArray(slots) && slots.length === layout.capacity) return slots as NumberSlot[]
   const originX =
     (s.sheetWidthMm - layout.columns * s.ticketWidthMm - (layout.columns - 1) * s.gapMm) / 2
   const originY =

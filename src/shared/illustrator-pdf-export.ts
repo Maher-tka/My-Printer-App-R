@@ -34,6 +34,10 @@ export function getCutterSheetPdfFileName(
   return `sheet_${String(layoutNumber).padStart(2, '0')}_x${repeatCount}${suffix}.pdf`
 }
 
+export function getCutterProofPdfFileName(layoutNumber: number): string {
+  return `cutter_layout_${String(layoutNumber).padStart(2, '0')}_proof.pdf`
+}
+
 export function validateIllustratorPdfBatch(value: unknown): value is IllustratorPdfBatchRequest {
   if (!value || typeof value !== 'object') return false
   const sheets = (value as IllustratorPdfBatchRequest).sheets

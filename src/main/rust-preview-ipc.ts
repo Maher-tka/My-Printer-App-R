@@ -5,7 +5,7 @@ import { checkRustCutterOverlaps } from './cutter-overlap-bridge.js'
 
 let busy = false
 
-/** Both preview paths check Rust output against TypeScript. */
+/** Run bounded Rust checks against the layout supplied by the renderer. */
 export function registerRustPreviewHandlers(
   workerPath: string,
   bookletExportEnabled: boolean,

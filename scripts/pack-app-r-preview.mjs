@@ -1,6 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import {
+  access,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  writeFile
+} from 'node:fs/promises'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { Arch, build, Platform } from 'electron-builder'
 
 const fullBuild = process.argv.includes('--full')
@@ -33,12 +42,21 @@ const cargo = spawnSync(
 )
 if (cargo.error || cargo.status !== 0) throw cargo.error ?? new Error('Rust release build failed.')
 
+const layout = spawnSync(process.execPath, [join(root, 'scripts', 'build-rust-layout.mjs')], {
+  cwd: root,
+  stdio: 'inherit',
+  windowsHide: true
+})
+if (layout.error || layout.status !== 0)
+  throw layout.error ?? new Error('Rust layout build failed.')
+
 const release = join(root, 'release')
 await mkdir(release, { recursive: true })
 if (relative(release, await realpath(release)))
   throw new Error('App-R release folder is redirected.')
 const output = await mkdtemp(join(release, fullBuild ? 'app-r-full-' : 'app-r-preview-'))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+const rustLicenses = await stageRustLicenses()
 const appName = fullBuild ? 'My Printer App-R by Maher Tka' : manifest.build.productName
 const fullConfig = fullBuild
   ? {
@@ -81,9 +99,76 @@ await build({
   projectDir: root,
   targets: Platform.WINDOWS.createTarget(targets, Arch.x64),
   publish: 'never',
-  config: { ...fullConfig, electronDist, directories: { output } }
+  config: {
+    ...fullConfig,
+    electronDist,
+    directories: { output },
+    extraResources: [
+      ...(fullConfig.extraResources ?? manifest.build.extraResources),
+      { from: rustLicenses, to: 'licenses/rust-dependencies' }
+    ]
+  }
 })
 
 const executable = join(output, 'win-unpacked', `${appName}.exe`)
 await access(executable)
 console.log(`App-R ${fullBuild ? 'full build' : 'standalone preview'}: ${executable}`)
+
+async function stageRustLicenses() {
+  const metadata = spawnSync(
+    'cargo',
+    [
+      'metadata',
+      '--format-version',
+      '1',
+      '--locked',
+      '--offline',
+      '--manifest-path',
+      join(root, 'rust-engine', 'Cargo.toml')
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, windowsHide: true }
+  )
+  if (metadata.error || metadata.status !== 0)
+    throw metadata.error ?? new Error('Could not read Rust dependency licenses.')
+  const dependencies = JSON.parse(metadata.stdout).packages.filter(({ source }) =>
+    source?.startsWith('registry+')
+  )
+  const notices = await mkdtemp(join(root, 'tmp', 'rust-licenses-'))
+  await Promise.all(
+    dependencies.map(async (dependency) => {
+      const directory = dirname(dependency.manifest_path)
+      const files = new Set(
+        (await readdir(directory, { withFileTypes: true }))
+          .filter(
+            (entry) =>
+              entry.isFile() &&
+              /^(LICENSE|LICENCE|COPYING|NOTICE|UNLICENSE)([._-].*)?$/i.test(entry.name)
+          )
+          .map((entry) => entry.name)
+      )
+      if (dependency.license_file) files.add(dependency.license_file)
+      if (!files.size) return
+      const destination = join(notices, `${dependency.name}-${dependency.version}`)
+      await mkdir(destination)
+      await Promise.all(
+        [...files].map((file) =>
+          copyFile(resolve(directory, file), join(destination, basename(file)))
+        )
+      )
+    })
+  )
+  await writeFile(
+    join(notices, 'dependencies.json'),
+    JSON.stringify(
+      dependencies.map(({ name, version, license, repository }) => ({
+        name,
+        version,
+        license,
+        repository
+      })),
+      null,
+      2
+    )
+  )
+  return notices
+}

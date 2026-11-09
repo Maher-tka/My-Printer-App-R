@@ -43,13 +43,33 @@ Continue in small verified stages without repeated permission requests, as Maher
 
 ## Current preview verification
 
+Rust traces alpha-mask boundaries and computes positive round offsets for the sticker and PNG White Contour tools. The existing Clipper union resolves the generated rings. The TypeScript and Rust fixtures produce matching outline order and offset SVG paths for islands, holes, orientation changes and threshold variations. An Electron smoke fixture exercised Checks, locating an overlap, repairing the unlocked copy, undoing, and saving a layered one-page proof PDF.
+
+The full Settings workspace can export printer assignments and review a mapping from a portable file to installed printers. App-R merges confirmed assignments and can link a unique, compatible driver preset already captured on the destination. The existing preference writer saves an atomic backup. The review flow was exercised in Electron with a simulated printer inventory.
+
+PDF Tools uses Rust for eligible lossless compression, merge and split. The tests compare inherited page sizes, crop boxes, rotations, annotations, vector streams and page order. When the native reader could lose precision, the PDF Tools worker uses the existing reader and submits its exact document objects to the native writer. A worker-level split proof preserved both fractional page widths and order. The established writer is the final fallback for unsupported documents.
+
+Rust assembles the final cross-reference tables and compressed object streams for generated production PDFs while keeping the rendering library's object bytes intact. The tests exercised both encodings, exact fractional page geometry and layered Cutter output. Rust also writes and synchronizes staged project and export bytes. Electron coordinates destination checks, atomic replacement and project backups.
+
+A normal Electron Booklet export wrote a six-page PDF with native encoding, page imposition and creep. The app saved the source project, created a shop backup and restored a matching project into its own folder. Fast Print, FineCut and print or cut proofs still require workshop validation. Performance measurements on representative artwork and the workshop PC are tracked separately.
+
+The normal Cutter UI exported a complete CG-130AR job folder from a synthetic job. The manifest identified App-R, and the file checks covered the registration marks, separate cut artwork, and exact dimensions of the print PDF. The packaged Fast Print helper enumerated four local Windows printer queues. The workshop printer and cutter were unavailable for physical checks.
+
+A local 60-page synthetic PDF benchmark used seven timed runs after warm-up and verified every fractional page width. Median encoding was 30.15 ms through the existing writer and 20.88 ms through the native path, including object preparation and subprocess overhead. The output sizes were 49,108 and 49,104 bytes. These figures apply to this fixture and PC.
+
+The renderer's bundled Rust WebAssembly module now handles Cutter packing, capacity, nearest relocation and overlap checks, Card Montage slot layout, Hardcover cover geometry, Sequential Number sheet and ticket layout, Booklet page order and creep, and PDF split-range planning. The normal controls call the same renderer functions, which use TypeScript fallbacks when the module is unavailable or an input exceeds its bounds. The parity suite runs both layout engines and the existing geometry regressions, including RTL, duplex placement, and generated PDF split proofs.
+
+The packaged Electron preview loaded the Rust module from its resources, imported a three-page PDF, and passed the compiled module through the standard Split PDF control to the file worker. A multi-range split produced output in the app.
+
+The 20, 80 and 200-copy Cutter benchmark kept the reference layout fingerprints with both engines. The median Rust-backed times were approximately 0.20, 0.59 and 0.91 ms on this PC. The TypeScript medians were approximately 0.22, 0.41 and 0.50 ms. These runs used one synthetic rectangular design and excluded printing and file generation.
+
 The standalone Windows x64 folder built with `npm run preview:pack` and started directly from disk in a clean test copy. The app created its own `app-r-data` profile, reported updates disabled, ran the bundled Rust booklet and Cutter checks, and wrote a nested batch inside `preview-files`. The folder contains the release-mode worker and excludes the legacy Fast Print resources.
 
 An Electron test used a generated booklet to save a project, create a shop backup and restore a matching project copy into a new `restored-shop-*` folder. The test supplied the native dialog selections and exercised the normal writers. The source project was verified byte-for-byte after restore.
 
 The current build, local `npm test`, migration safety checks and Rust creep suite pass. App-R's local suite checks access behavior without database migration files. The inherited database check has its own `npm run test:access:database` command for a source checkout with the database fixtures. The cutter and hardcover suites skip their unavailable external artwork fixtures.
 
-The optional booklet PDF export validates Rust page positions and per-sheet creep shifts against TypeScript before using them. Unavailable or mismatched results fall back to TypeScript. Generated PDFs matched in page dimensions, text order and placement for all three creep modes, LTR and RTL reading order, reordered pages, and inserted blank source pages. This is synthetic output validation. Printing, image exports and customized boards use the existing layout calculations. No speedup is established.
+The booklet PDF worker checks page positions and per-sheet creep shifts against the renderer layout. When the worker is unavailable or its result differs, export uses the renderer layout. Separate Rust and TypeScript comparisons produced matching PDF dimensions, text order and placement for all three creep modes, LTR and RTL reading order, reordered pages, and inserted blank source pages. This is synthetic output validation. No speedup is established.
 
 An Electron smoke run in a separate profile verified the App-R window title and dirty marker, disabled printing, the settings restore dialog and undo, and the Arabic dark layout at the minimum window width. It imported a generated 12-page booklet, enabled creep and saved a six-page PDF after both Rust checks matched. The harness supplied the save-dialog selection and exercised the normal export writer inside the preview folder.
 

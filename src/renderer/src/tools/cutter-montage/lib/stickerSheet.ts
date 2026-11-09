@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import { hasPdfSignature, bytesToArrayBuffer } from './sourcePreview'
 import type { StickerMakerResult } from './stickerMaker'
 
@@ -901,7 +902,7 @@ export async function resizeStickerVectorPdf(
   const width = (widthMm * 72) / 25.4,
     height = (width * embedded.height) / embedded.width
   result.addPage([width, height]).drawPage(embedded, { x: 0, y: 0, width, height })
-  return result.save()
+  return saveGeneratedPdf(result)
 }
 
 /** Crop PDF content in displayed page coordinates, retaining vector paths and fonts. */
@@ -943,7 +944,7 @@ export async function cropStickerVectorPdf(
     y: rotation === 90 ? w : rotation === 180 ? h : 0,
     rotate: degrees(-rotation)
   })
-  return result.save()
+  return saveGeneratedPdf(result)
 }
 
 export async function stickerPngPdf(
@@ -957,5 +958,5 @@ export async function stickerPngPdf(
   const width = (widthMm * 72) / 25.4,
     height = (heightMm * 72) / 25.4
   pdf.addPage([width, height]).drawImage(image, { x: 0, y: 0, width, height })
-  return pdf.save()
+  return saveGeneratedPdf(pdf)
 }

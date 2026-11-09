@@ -1,4 +1,5 @@
 import type { CutterSheetSettings, PiecePreset, PlacedPiece } from '../types'
+import { getRustLayoutModule, runRustLayout } from '../../../rust-layout/engine'
 import { getPlacedSheetIndex, getProductionSheetCount } from './productionSheets'
 
 export function sortPiecesForNesting(
@@ -60,7 +61,10 @@ export function detectOutOfBounds(
     .map((piece) => piece.id)
 }
 
-export function detectOverlaps(placedPieces: PlacedPiece[]): Array<[string, string]> {
+export function detectOverlaps(
+  placedPieces: PlacedPiece[],
+  useRust = true
+): Array<[string, string]> {
   const overlaps: Array<[string, string]> = []
   // Validate geometry once per piece rather than once for every candidate pair.
   // A non-finite sheet is a wildcard: it must be checked against every sheet.
@@ -69,6 +73,42 @@ export function detectOverlaps(placedPieces: PlacedPiece[]): Array<[string, stri
     sheet: isFiniteNumber(piece.sheetIndex ?? 0) ? getPlacedSheetIndex(piece) : null,
     bounds: getProductionBounds(piece)
   }))
+  if (
+    useRust &&
+    getRustLayoutModule() &&
+    prepared.length > 1 &&
+    prepared.length <= 5000 &&
+    prepared.every(
+      ({ sheet, bounds }) =>
+        (sheet === null || sheet <= 0xffffffff) &&
+        (!bounds ||
+          (Number.isFinite(bounds.xCm + bounds.widthCm) &&
+            Number.isFinite(bounds.yCm + bounds.heightCm)))
+    )
+  ) {
+    const pairs = runRustLayout('cutterOverlaps', {
+      pieces: prepared.map(({ sheet, bounds }) => ({
+        sheet,
+        bounds: bounds
+          ? { x: bounds.xCm, y: bounds.yCm, width: bounds.widthCm, height: bounds.heightCm }
+          : null
+      }))
+    })
+    if (
+      Array.isArray(pairs) &&
+      pairs.every(
+        (pair) =>
+          Array.isArray(pair) &&
+          pair.length === 2 &&
+          pair.every(Number.isInteger) &&
+          pair[0] >= 0 &&
+          pair[0] < pair[1] &&
+          pair[1] < prepared.length
+      )
+    ) {
+      return pairs.map(([left, right]) => [prepared[left].id, prepared[right].id])
+    }
+  }
   for (let leftIndex = 0; leftIndex < placedPieces.length; leftIndex += 1) {
     const left = prepared[leftIndex]
     for (let rightIndex = leftIndex + 1; rightIndex < placedPieces.length; rightIndex += 1) {

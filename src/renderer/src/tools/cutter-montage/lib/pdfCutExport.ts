@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   fill,
@@ -155,7 +156,7 @@ export async function exportCutterPdf(project: CutterProject): Promise<CutterExp
     endPdfLayer(page)
   }
 
-  const bytes = await pdf.save({ addDefaultPage: false, useObjectStreams: true })
+  const bytes = await saveGeneratedPdf(pdf, { addDefaultPage: false, useObjectStreams: true })
   const firstSheet = getProductionSheetProject(project, 0)
 
   return {

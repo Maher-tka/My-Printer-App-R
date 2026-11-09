@@ -11,6 +11,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { getPdfMemoryPolicy } from './memoryPolicy'
+import { runRustLayout } from '../../rust-layout/engine'
 
 export type PdfToolId =
   | 'merge'
@@ -220,6 +221,8 @@ export function formatBytes(bytes: number): string {
 /** Each comma-separated group becomes one output. Repeated pages are intentional. */
 export function parsePageGroups(value: string, count: number): number[][] {
   if (!Number.isInteger(count) || count < 1) throw new Error('The PDF has no pages.')
+  const groups = runRustLayout('pdfPages', { ranges: value.replace(/\s/gu, ' '), count })
+  if (Array.isArray(groups)) return groups as number[][]
   if (!value.trim()) return [Array.from({ length: count }, (_, index) => index)]
   return value.split(',').map((part) => {
     const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part)

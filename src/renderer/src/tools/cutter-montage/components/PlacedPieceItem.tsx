@@ -89,7 +89,7 @@ export const PlacedPieceItem = memo(function PlacedPieceItem({
             : !cleanArtworkPreview && selected
               ? 'ring-2 ring-primary'
               : ''
-      } ${dragging ? 'z-30 cursor-grabbing' : selected ? 'z-20' : 'z-10'} ${placed.locked ? 'cursor-not-allowed' : dragging ? '' : 'cursor-grab'}`}
+      } ${!cleanArtworkPreview && selected && warning ? 'outline outline-2 outline-offset-2 outline-primary' : ''} ${dragging ? 'z-30 cursor-grabbing' : selected ? 'z-20' : 'z-10'} ${placed.locked ? 'cursor-not-allowed' : dragging ? '' : 'cursor-grab'}`}
       style={{
         width: bounds.widthCm * scale,
         height: bounds.heightCm * scale,

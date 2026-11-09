@@ -54,7 +54,7 @@ export function getProductionSheetLayoutGroups(
 
 export function getProductionSheetLayoutSignature(project: CutterProject): string {
   const placements = [...project.placedPieces]
-    .map(toPlacementSignature)
+    .map(getProductionPlacementSignature)
     .sort((left, right) => left.localeCompare(right))
 
   return JSON.stringify({
@@ -64,7 +64,7 @@ export function getProductionSheetLayoutSignature(project: CutterProject): strin
   })
 }
 
-function toPlacementSignature(piece: PlacedPiece): string {
+export function getProductionPlacementSignature(piece: PlacedPiece): string {
   return [
     piece.presetId,
     roundGeometry(piece.xCm),

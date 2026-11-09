@@ -4,6 +4,11 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { PrinterPreferencesStore } from './printer-preferences-store.js'
 import { runPrinterScript } from './printer-driver-runtime.js'
 import {
+  parsePortableSettings,
+  planPrinterTransfer,
+  type PortablePrinterTransferRequest
+} from '../shared/portable-settings.js'
+import {
   PRINTING_OPTIONS,
   validatePrinterPreferences,
   type CaptureDriverPresetRequest,
@@ -77,6 +82,14 @@ export async function withPrinterRequest(
   }
 }
 let capturing = false
+let printerMutation: Promise<unknown> = Promise.resolve()
+
+function mutatePrinterSettings<T>(work: () => Promise<T>): Promise<T> {
+  const next = printerMutation.then(work, work)
+  printerMutation = next
+  return next
+}
+
 export function registerPrinterPreferenceHandlers(): void {
   const authorize = (event: IpcMainInvokeEvent) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
@@ -91,10 +104,41 @@ export function registerPrinterPreferenceHandlers(): void {
   ipcMain.handle('printers:save', async (event, value: unknown) => {
     authorize(event)
     const preferences = validatePrinterPreferences(value)
-    const snapshot = await getPrinterSettings()
-    validateAssignments(preferences, snapshot.presets, snapshot.preferences)
-    await printerPreferencesStore().save(preferences)
-    return { ...snapshot, preferences }
+    return mutatePrinterSettings(async () => {
+      const snapshot = await getPrinterSettings()
+      validateAssignments(preferences, snapshot.presets, snapshot.preferences)
+      await printerPreferencesStore().save(preferences)
+      return { ...snapshot, preferences }
+    })
+  })
+  ipcMain.handle('printers:apply-transfer', (event, request: PortablePrinterTransferRequest) => {
+    authorize(event)
+    if (typeof request?.settingsJson !== 'string') throw new Error('Invalid printer transfer.')
+    const settings = parsePortableSettings(request.settingsJson)
+    return mutatePrinterSettings(async () => {
+      const snapshot = await getPrinterSettings()
+      const { preferences, assignments, linkedPresets } = planPrinterTransfer(
+        settings,
+        snapshot,
+        request.mappings,
+        request.linkPresets
+      )
+      if (
+        JSON.stringify(snapshot.preferences) !== JSON.stringify(request.expected) ||
+        JSON.stringify(preferences) !== JSON.stringify(request.proposed)
+      ) {
+        throw new Error(
+          'Printer settings changed. Refresh the printer list and review the transfer again.'
+        )
+      }
+      if (!assignments && !linkedPresets)
+        throw new Error('Select at least one printer assignment or compatible preset.')
+      validateAssignments(preferences, snapshot.presets, snapshot.preferences)
+      if (JSON.stringify(snapshot.preferences) !== JSON.stringify(preferences)) {
+        await printerPreferencesStore().save(preferences)
+      }
+      return { ...snapshot, preferences }
+    })
   })
   ipcMain.handle('printers:capture', async (event, request: CaptureDriverPresetRequest) => {
     const owner = authorize(event)
@@ -122,22 +166,24 @@ export function registerPrinterPreferenceHandlers(): void {
         })
       ) as { canceled?: boolean; profile?: DriverPresetSummary }
       if (result.canceled) return { canceled: true }
-      const snapshot = await getPrinterSettings()
-      let changed = false
-      for (const assignments of Object.values(snapshot.preferences.profiles))
-        for (const [key, value] of Object.entries(assignments)) {
-          const option = PRINTING_OPTIONS.find((item) => item.id === key)
-          if (
-            value === result.profile?.id &&
-            option?.paper &&
-            result.profile.paper !== option.paper
-          ) {
-            delete assignments[key]
-            changed = true
+      return await mutatePrinterSettings(async () => {
+        const snapshot = await getPrinterSettings()
+        let changed = false
+        for (const assignments of Object.values(snapshot.preferences.profiles))
+          for (const [key, value] of Object.entries(assignments)) {
+            const option = PRINTING_OPTIONS.find((item) => item.id === key)
+            if (
+              value === result.profile?.id &&
+              option?.paper &&
+              result.profile.paper !== option.paper
+            ) {
+              delete assignments[key]
+              changed = true
+            }
           }
-        }
-      if (changed) await printerPreferencesStore().save(snapshot.preferences)
-      return { snapshot }
+        if (changed) await printerPreferencesStore().save(snapshot.preferences)
+        return { snapshot }
+      })
     } finally {
       capturing = false
       if (!owner.isDestroyed()) owner.focus()
@@ -147,14 +193,16 @@ export function registerPrinterPreferenceHandlers(): void {
     authorize(event)
     if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id))
       throw new Error('Invalid driver preset.')
-    const preferences = await printerPreferencesStore().read()
-    if (preferences.idDefaultPreset === id) delete preferences.idDefaultPreset
-    for (const assignments of Object.values(preferences.profiles))
-      for (const [key, value] of Object.entries(assignments))
-        if (value === id) delete assignments[key]
-    // Commit cleared assignments first: a failed removal leaves a reusable preset, never a dangling preference.
-    await printerPreferencesStore().save(preferences)
-    await withPrinterRequest('Delete', { id })
-    return getPrinterSettings()
+    return mutatePrinterSettings(async () => {
+      const preferences = await printerPreferencesStore().read()
+      if (preferences.idDefaultPreset === id) delete preferences.idDefaultPreset
+      for (const assignments of Object.values(preferences.profiles))
+        for (const [key, value] of Object.entries(assignments))
+          if (value === id) delete assignments[key]
+      // Commit cleared assignments first: a failed removal leaves a reusable preset, never a dangling preference.
+      await printerPreferencesStore().save(preferences)
+      await withPrinterRequest('Delete', { id })
+      return getPrinterSettings()
+    })
   })
 }

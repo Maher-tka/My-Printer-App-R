@@ -1,10 +1,17 @@
-//! Isolated geometry experiment. Not connected to the application or printing.
+//! Geometry and layout kernels used by the desktop worker and renderer.
 
 pub mod booklet_creep;
 pub mod booklet_imposition;
+pub mod contour_offset;
+pub mod contour_trace;
+pub mod cutter_nesting;
 pub mod cutter_overlap;
+#[cfg(target_arch = "wasm32")]
+mod layout_wasm;
+pub mod page_ranges;
+pub mod print_layout;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,

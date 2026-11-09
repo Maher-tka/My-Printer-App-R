@@ -28,6 +28,8 @@ import {
   undoPortablePreferences
 } from './restorePortablePreferences'
 import { exportPortablePreferences } from './exportPortablePreferences'
+import { PrinterAssignmentTransfer } from './PrinterAssignmentTransfer'
+import { getPortableSourcePrinters } from '../../../shared/portable-settings'
 
 export function PortableSettingsInspection(): JSX.Element {
   const { t } = useLanguage()
@@ -42,6 +44,10 @@ export function PortableSettingsInspection(): JSX.Element {
   const [savedPath, setSavedPath] = useState('')
   const [hasBackup, setHasBackup] = useState(false)
   const [includePerformance, setIncludePerformance] = useState(false)
+  const [includePrinterAssignments, setIncludePrinterAssignments] = useState(false)
+  const [printerTransferBusy, setPrinterTransferBusy] = useState(false)
+  const printerApi = window.printerApp?.isAppRPreview ? undefined : window.printerApp?.printers
+  const canTransferPrinters = Boolean(printerApi?.applyTransfer)
 
   useEffect(() => {
     try {
@@ -147,11 +153,16 @@ export function PortableSettingsInspection(): JSX.Element {
     }
     setExportBusy(true)
     try {
-      const json = exportPortablePreferences({
-        language: getLanguage(),
-        theme: getThemePreference(),
-        performancePreset: getPerformancePreset()
-      })
+      const snapshot =
+        includePrinterAssignments && canTransferPrinters ? await printerApi?.get() : undefined
+      const json = exportPortablePreferences(
+        {
+          language: getLanguage(),
+          theme: getThemePreference(),
+          performancePreset: getPerformancePreset()
+        },
+        snapshot
+      )
       const result = await window.printerApp.saveFile({
         suggestedName: 'app-r-preferences.json',
         bytes: new TextEncoder().encode(json),
@@ -160,7 +171,11 @@ export function PortableSettingsInspection(): JSX.Element {
       if (result.canceled) {
         setMessage('Export canceled.')
       } else if (result.ok) {
-        setMessage('App preferences saved. Printer settings were not included.')
+        setMessage(
+          snapshot
+            ? 'App preferences and printer assignments saved.'
+            : 'App preferences saved. Printer settings were not included.'
+        )
         setSavedPath(result.filePath ?? '')
       } else {
         setError(result.error || t('Could not export app preferences.'))
@@ -175,7 +190,7 @@ export function PortableSettingsInspection(): JSX.Element {
   const preferences = inspection?.settings.preferences
 
   return (
-    <div className="border-b p-4" aria-busy={busy || exportBusy}>
+    <div className="border-b p-4" aria-busy={busy || exportBusy || printerTransferBusy}>
       <div className="flex flex-wrap items-center gap-3">
         <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
           <FileSearch className="size-5" aria-hidden="true" />
@@ -194,7 +209,7 @@ export function PortableSettingsInspection(): JSX.Element {
           type="button"
           size="sm"
           variant="outline"
-          disabled={busy || exportBusy}
+          disabled={busy || exportBusy || printerTransferBusy}
           onClick={() => inputRef.current?.click()}
         >
           <FolderOpen aria-hidden="true" />
@@ -204,7 +219,7 @@ export function PortableSettingsInspection(): JSX.Element {
           type="button"
           size="sm"
           variant="outline"
-          disabled={busy || exportBusy}
+          disabled={busy || exportBusy || printerTransferBusy}
           onClick={() => void exportPreferences()}
         >
           <Download aria-hidden="true" />
@@ -215,13 +230,24 @@ export function PortableSettingsInspection(): JSX.Element {
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy || exportBusy}
+            disabled={busy || exportBusy || printerTransferBusy}
             onClick={undoPreferences}
           >
             {t('Undo last preference import')}
           </Button>
         ) : null}
       </div>
+      {canTransferPrinters && (
+        <label className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={includePrinterAssignments}
+            disabled={busy || exportBusy || printerTransferBusy}
+            onChange={(event) => setIncludePrinterAssignments(event.currentTarget.checked)}
+          />
+          {t('Include printer assignments in the export')}
+        </label>
+      )}
       {message ? (
         <p className="mt-3 text-sm" role="status">
           {t(message)}
@@ -290,7 +316,18 @@ export function PortableSettingsInspection(): JSX.Element {
                     ))}
                   </ul>
                 )}
-                <p>{t('Printer compatibility has not been checked on this PC.')}</p>
+                {canTransferPrinters &&
+                printerApi &&
+                getPortableSourcePrinters(inspection.settings).length > 0 ? (
+                  <PrinterAssignmentTransfer
+                    settings={inspection.settings}
+                    api={printerApi}
+                    disabled={busy || exportBusy}
+                    onBusyChange={setPrinterTransferBusy}
+                  />
+                ) : (
+                  <p>{t('Printer compatibility has not been checked on this PC.')}</p>
+                )}
                 {inspection.settings.presets.length > 0 && (
                   <p>{t('Capture driver settings again to recreate these presets.')}</p>
                 )}
@@ -334,7 +371,7 @@ export function PortableSettingsInspection(): JSX.Element {
           ) : null}
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button type="button" size="sm" disabled={exportBusy}>
+              <Button type="button" size="sm" disabled={exportBusy || printerTransferBusy}>
                 {t('Restore app preferences')}
               </Button>
             </AlertDialogTrigger>

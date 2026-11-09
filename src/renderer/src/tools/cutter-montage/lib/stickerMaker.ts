@@ -1,4 +1,6 @@
 import ClipperLib from 'clipper-lib'
+import { runRustContourTrace } from '../../../rust-layout/engine'
+import { offsetCutContours } from './contourOffset'
 
 export interface StickerMakerSettings {
   offsetMm: number
@@ -181,6 +183,8 @@ function simplify(points: Array<{ X: number; Y: number }>, tolerance: number) {
 
 /** Trace the outside of a thresholded mask on a bounded preview grid. */
 export function traceMask(mask: Uint8Array, width: number, height: number, threshold: number) {
+  const rust = runRustContourTrace(mask, width, height, threshold)
+  if (rust) return rust
   const edges = new Map<string, Array<{ X: number; Y: number }>>()
   const opaque = (x: number, y: number) =>
     x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x] >= threshold
@@ -248,10 +252,7 @@ export function makeOffsetPath(
   const exteriorCount = significant.filter((path) => ClipperLib.Clipper.Area(path) > 0).length
   if (!significant.length) throw new Error('No usable foreground was found. Review the mask.')
   const offsetPx = (settings.offsetMm * width) / settings.widthMm
-  const offsetter = new ClipperLib.ClipperOffset(2, 0.25)
-  offsetter.AddPaths(significant, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon)
-  const output: Array<Array<{ X: number; Y: number }>> = []
-  offsetter.Execute(output, offsetPx)
+  const output = offsetCutContours(significant, offsetPx, 0.25)
   const outer = output.filter((path) => ClipperLib.Clipper.Area(path) > 0)
   if (!outer.length) throw new Error('The cut offset did not produce a closed contour.')
   const totalW = width + 2 * offsetPx

@@ -10,10 +10,13 @@ For a local full build, set `PRINTER_SUPABASE_URL` and `PRINTER_SUPABASE_PUBLISH
 
 ## Windows builds
 
-Install project dependencies with `npm ci`. Windows x64 packaging uses the installed Electron runtime, the Rust toolchain, and Visual Studio C++ Build Tools with a Windows SDK.
+Install project dependencies with `npm ci`. Windows x64 packaging uses the installed Electron runtime, the Rust toolchain, and Visual Studio C++ Build Tools with a Windows SDK. Add the renderer layout target with `rustup target add wasm32-unknown-unknown` and cache the locked Rust dependencies with `cargo fetch --locked --manifest-path rust-engine/Cargo.toml`.
 
 - `npm run dist:win` builds Setup and Portable packages under `release`.
 - `npm run preview:pack` builds the separate offline preview for development and file proofs.
 - `npm test` and `npm run test:migration` run the local regression and migration suites.
+- `npm run test:rust:layout` builds the WebAssembly layout engine and compares both implementations. `npm run build:rust-layout` enables it in the source preview.
+- `npm run test:rust:pdf` verifies lossless compression, merge, split and native generated PDF encoding.
+- `npm run test:rust:storage` verifies Rust file staging, project backups and failure recovery.
 
 The first App-R distribution uses manual updates. Use the **Fast Print (App-R)** Explorer entry for the App-R installation. See the [migration tracker](docs/migration-progress.html) for the Rust conversion status.

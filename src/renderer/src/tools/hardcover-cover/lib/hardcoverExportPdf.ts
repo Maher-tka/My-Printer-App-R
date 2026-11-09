@@ -1,3 +1,4 @@
+import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   clip,
@@ -76,7 +77,7 @@ async function buildHardcoverPdf(states: HardcoverProjectState[]): Promise<Uint8
     await drawCoverPage(document, state, fonts)
   }
 
-  return document.save()
+  return saveGeneratedPdf(document)
 }
 
 async function drawCoverPage(

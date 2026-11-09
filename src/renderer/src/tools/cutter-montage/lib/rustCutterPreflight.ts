@@ -28,7 +28,7 @@ export async function checkCutterExportPreflight(
   const indexById = new Map(placed.map(({ id }, index) => [id, index]))
   if (indexById.size !== placed.length) return baseline
 
-  const reference: [number, number][] = detectOverlaps(placed).map(([left, right]) => [
+  const reference: [number, number][] = detectOverlaps(placed, false).map(([left, right]) => [
     indexById.get(left)!,
     indexById.get(right)!
   ])

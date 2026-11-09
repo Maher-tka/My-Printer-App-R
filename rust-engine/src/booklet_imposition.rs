@@ -1,4 +1,4 @@
-//! Disconnected experimental page ordering. No rendering, file export or printing.
+//! Shared booklet page order for the renderer and PDF export worker.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadingDirection {
@@ -25,6 +25,23 @@ pub struct Sheet<T> {
 /// Number of blanks needed to pad a nonnegative page count to a multiple of 4.
 pub fn blanks_needed(page_count: usize) -> usize {
     (4 - page_count % 4) % 4
+}
+
+pub fn position_rows(page_count: usize, direction: ReadingDirection) -> Option<Vec<[usize; 4]>> {
+    let pages: Vec<_> = (1..=page_count).collect();
+    impose(&pages, direction).ok().map(|sheets| {
+        sheets
+            .into_iter()
+            .map(|sheet| {
+                [
+                    sheet.front[0].page,
+                    sheet.front[1].page,
+                    sheet.back[0].page,
+                    sheet.back[1].page,
+                ]
+            })
+            .collect()
+    })
 }
 
 /// Reorder an already padded list, matching the existing TypeScript contract.
