@@ -1,6 +1,6 @@
 # My Printer App-R
 
-App-R is the Windows print-shop desktop app with an Electron interface and a Rust worker for booklet PDF layout, creep compensation, and Cutter batch preflight. The full build includes printing, driver preferences, Fast Print, and the existing Illustrator and Office integrations.
+App-R is the Windows print-shop desktop app with an Electron interface. Rust handles layout, geometry, Fast Print ID perspective correction, supported PDF operations, and file staging. The full build includes Windows printing, driver preferences, and the existing Illustrator and Office integrations.
 
 ## Accounts and subscriptions
 
@@ -13,6 +13,7 @@ For a local full build, set `PRINTER_SUPABASE_URL` and `PRINTER_SUPABASE_PUBLISH
 Install project dependencies with `npm ci`. Windows x64 packaging uses the installed Electron runtime, the Rust toolchain, and Visual Studio C++ Build Tools with a Windows SDK. Add the renderer layout target with `rustup target add wasm32-unknown-unknown` and cache the locked Rust dependencies with `cargo fetch --locked --manifest-path rust-engine/Cargo.toml`.
 
 - `npm run dist:win` builds Setup and Portable packages under `release`.
+- `npm run dev` opens the isolated development preview. Preview data lives under `tmp/app-r-user-data`.
 - `npm run preview:pack` builds the separate offline preview for development and file proofs.
 - `npm test` and `npm run test:migration` run the local regression and migration suites.
 - `npm run test:rust:layout` builds the WebAssembly layout engine and compares both implementations. `npm run build:rust-layout` enables it in the source preview.

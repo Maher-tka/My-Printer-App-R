@@ -4,6 +4,7 @@ import type { IdPrintDraft } from '../shared/fast-print-id.js'
 
 contextBridge.exposeInMainWorld('fastPrint', {
   source: () => ipcRenderer.invoke('fast-print:source'),
+  readRustLayout: (): Promise<Uint8Array | null> => ipcRenderer.invoke('layout:rust-wasm'),
   file: (index: number) => ipcRenderer.invoke('fast-print:file', index),
   sheet: (png: string, size?: { widthMm: number; heightMm: number }) =>
     ipcRenderer.invoke('fast-print:sheet', png, size),

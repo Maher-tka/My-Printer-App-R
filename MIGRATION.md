@@ -1,6 +1,8 @@
-# My Printer App-R: migration starting point
+# My Printer App-R migration
 
-Status: full Windows build and standalone preview, 9 November 2026. The full build connects to the existing My Printer App Supabase project and uses separate Windows app data, Fast Print settings and Explorer registration. Both builds include the Rust worker for booklet PDF imposition, creep and Cutter batch export preflight. See the [build and subscription setup](README.md) and the [workshop preview guide](docs/APP_R_WORKSHOP_PREVIEW.md).
+App-R 0.3.6 completes the tracked software migration. The app uses a Rust worker and a renderer WebAssembly module for production calculations, PDF operations, and file staging. Electron hosts the interface and the existing Windows printer, Illustrator, and Office integrations. App-R uses its own app data, Fast Print settings, and Explorer registration with the existing account service. See the [build and subscription setup](README.md) and the [workshop preview guide](docs/APP_R_WORKSHOP_PREVIEW.md).
+
+Fast Print R now uses Rust for ID perspective correction. The preview and print renderer map the same four crop corners onto the horizontal card. Rust and TypeScript produce byte-identical pixels on the comparison fixtures, and the TypeScript fallback covers an unavailable engine. Workshop acceptance still includes Konica preview timings, booklet fold and scale, and FineCut mark detection and physical cutting.
 
 ## Migration tracker
 
@@ -12,7 +14,7 @@ The headline counts equally weighted, explicitly listed units marked converted a
 
 ## Existing app
 
-The source at `C:\Users\Maher\Documents\My Printer App by Maher Tka` is an Electron, TypeScript and React desktop application, version 0.2.39 in package.json. Its current working tree may contain changes: Git could not inspect it due to access restrictions. Source inspection must remain read-only. This new workspace is separate from that source tree.
+The legacy Electron, TypeScript and React application has a separate source tree at `C:\Users\Maher\Documents\My Printer App by Maher Tka`. App-R incorporates reviewed fixes from the legacy app and has its own release repository.
 
 The existing code has dedicated tests for printing, printer preferences, booklet imposition, cutter output, shop backup and other features. Preserve behavior through comparison tests and real sample proofs before replacing a module. Speed improvements need measurements; Rust alone does not guarantee them.
 
@@ -57,7 +59,9 @@ The normal Cutter UI exported a complete CG-130AR job folder from a synthetic jo
 
 The workshop PC ran App-R 0.3.2 after verifying the Setup checksum. The Windows Shell menu model for a synthetic PDF contained one Fast Print entry and one Fast Print R entry. The registered App-R command opened the French native dialog, **Impression rapide R**, in 0.55 seconds. The dialog recognized one page from the synthetic PDF and selected the Konica C4080 PostScript queue with A4 and color. The timing covers window appearance.
 
-Remote desktop input could not activate Cutter Montage on the workshop PC. The workshop device and plug-in checks did not find the CG-130AR or FineCut. App-R 0.3.4 reused the Illustrator readiness check for FineCut preparation and verified the local native AI and CS6 PDF on a synthetic 185 × 500 mm sheet. Workshop mark detection and physical print, fold and cut proofs remain pending.
+Maher confirmed a successful physical print through Fast Print R on 9 November 2026. That completes the Fast Print integration check.
+
+Remote desktop input could not activate Cutter Montage on the workshop PC. The workshop device and plug-in checks did not find the CG-130AR or FineCut. App-R 0.3.4 reused the Illustrator readiness check for FineCut preparation and verified the local native AI and CS6 PDF on a synthetic 185 × 500 mm sheet. Booklet fold and scale verification, FineCut mark detection and the physical cut proof remain pending.
 
 The packaged Fast Print R helper opened an eight-page synthetic PDF and prepared its headless preview in 816 ms on this PC using Microsoft Print to PDF. Navigating the eight pages took 1,193 ms and 200 selection changes caused zero recompositions. Representative workshop artwork and a Konica timing run remain pending.
 

@@ -15,6 +15,7 @@ import {
   needsBatchBlankBack
 } from '../../../shared/fast-print-batch'
 import type { IdPrintDraft } from '../../../shared/fast-print-id'
+import { initializeRustLayout } from '../rust-layout/engine'
 import {
   FAST_PRINT_SEPARATOR_PX,
   fastPrintMontageCells,
@@ -31,6 +32,7 @@ declare global {
   interface Window {
     fastPrint: {
       source(): Promise<FastPrintBatchSource>
+      readRustLayout?: () => Promise<Uint8Array | null>
       file(index: number): Promise<FastPrintSource>
       sheet(png: string, size?: { widthMm: number; heightMm: number }): Promise<void>
       submit(
@@ -65,7 +67,10 @@ async function run(): Promise<void> {
       return
     }
     if (batch.preset.mode === 'id-card') {
-      const { openIdPrint } = await import('./IdPrint')
+      const [{ openIdPrint }] = await Promise.all([
+        import('./IdPrint'),
+        initializeRustLayout(window.fastPrint.readRustLayout)
+      ])
       openIdPrint(batch)
       return
     }

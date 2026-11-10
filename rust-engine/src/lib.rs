@@ -7,6 +7,8 @@ pub mod contour_trace;
 pub mod cutter_nesting;
 pub mod cutter_overlap;
 #[cfg(target_arch = "wasm32")]
+mod id_perspective;
+#[cfg(target_arch = "wasm32")]
 mod layout_wasm;
 pub mod page_ranges;
 pub mod print_layout;

@@ -15,6 +15,7 @@ interface Candidate {
   cheap: number
   score?: number
   strengths?: number[]
+  edgeSupport?: number
   solid?: boolean
 }
 const angularDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 180 - Math.abs(a - b))
@@ -267,6 +268,8 @@ export function detectIdBoundary(
     }
     const strengths: number[] = [],
       colors: number[][] = [[], [], []]
+    let edgeSupport = 0,
+      edgeSamples = 0
     for (let edge = 0; edge < 4; edge++) {
       const a = candidate.points[edge],
         b = candidate.points[(edge + 1) % 4],
@@ -296,6 +299,15 @@ export function detectIdBoundary(
           continue
         const inside = pixel(ix, iy) * 3,
           outside = pixel(ox, oy) * 3
+        // A color transition several pixels away can have strong contrast too.
+        // Favor proposals that actually run along the visible edge.
+        let alignedGradient = 0
+        for (const offset of [-1, 0, 1]) {
+          const index = pixel(x + nx * offset, y + ny * offset)
+          alignedGradient = Math.max(alignedGradient, Math.abs(gx[index] * nx + gy[index] * ny))
+        }
+        edgeSupport += Math.min(1, alignedGradient / 60)
+        edgeSamples++
         for (let c = 0; c < 3; c++) {
           difference[c] += blur[inside + c] - blur[outside + c]
           colors[c].push(blur[inside + c])
@@ -318,7 +330,8 @@ export function detectIdBoundary(
     if (brightness / 3 < 90) continue
     deviation /= 3
     candidate.strengths = strengths
-    candidate.score =
+    candidate.edgeSupport = edgeSupport / edgeSamples
+    const score =
       (sorted.slice(0, 3).reduce((sum, value) => sum + Math.min(1, value / 40), 0) / 3) * 0.45 +
       Math.min(1, floor / 40) * 0.15 +
       Math.max(0, 1 - deviation / 45) * 0.1 +
@@ -326,15 +339,18 @@ export function detectIdBoundary(
       Math.exp(-(((candidate.ratio - 1.67) / 0.4) ** 2)) * 0.05 +
       Math.min(1, sorted[3] / 30) * 0.1 +
       (candidate.solid ? 0.03 : 0)
+    if (score < 0.66) continue
+    candidate.score = (score + candidate.edgeSupport * 0.25) / 1.25
     ranked.push(candidate)
   }
   ranked.sort((a, b) => b.score! - a.score!)
-  if (!ranked.length || ranked[0].score! < 0.66) return null
+  if (!ranked.length) return null
   const first = ranked[0]
   let best = first
   // Prefer the complete enclosing card to a smaller printed face/text region.
   for (const candidate of ranked.slice(1)) {
     if (candidate.score! < first.score! - 0.1 || candidate.area < first.area * 1.025) continue
+    if (candidate.edgeSupport! < first.edgeSupport! - 0.1) continue
     const strong = [...candidate.strengths!].sort((a, b) => b - a)
     if (candidate.area > first.area * 1.2 && (!candidate.solid || strong[2] < 90)) continue
     if (candidate.area <= first.area * 1.2 && strong[3] < 5) continue

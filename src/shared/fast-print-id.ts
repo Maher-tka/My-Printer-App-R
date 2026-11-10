@@ -197,19 +197,21 @@ export function initialIdSide(
   return horizontalIdSide(width, height, { sourceId, turns: 0, crop })
 }
 
-/** Keep the long card edge horizontal, including reviews saved with a quarter turn. */
+/** Map the long edges to the top and bottom of the output without moving any corner. */
+export function landscapeIdCrop(width: number, height: number, crop: IdCrop): IdCrop {
+  const edge = (a: IdPoint, b: IdPoint) => Math.hypot((a.x - b.x) * width, (a.y - b.y) * height)
+  return edge(crop[1], crop[2]) + edge(crop[3], crop[0]) >
+    edge(crop[0], crop[1]) + edge(crop[2], crop[3])
+    ? [crop[1], crop[2], crop[3], crop[0]]
+    : crop
+}
+
+/** Keep the long card edge horizontal in the editor when first loading a photo. */
 export function horizontalIdSide(width: number, height: number, side: IdSide): IdSide {
   if (side.turns % 2) [width, height] = [height, width]
-  let crop = side.crop,
-    angle = side.angleDegrees
-  const edge = (a: IdPoint, b: IdPoint) => Math.hypot((a.x - b.x) * width, (a.y - b.y) * height)
-  if (
-    edge(crop[1], crop[2]) + edge(crop[3], crop[0]) >
-    edge(crop[0], crop[1]) + edge(crop[2], crop[3])
-  ) {
-    crop = [crop[1], crop[2], crop[3], crop[0]]
-    if (angle !== undefined) angle += 90
-  }
+  const crop = landscapeIdCrop(width, height, side.crop)
+  let angle = side.angleDegrees
+  if (crop !== side.crop && angle !== undefined) angle += 90
   const wrappedAngle = () =>
     angle === undefined
       ? {}

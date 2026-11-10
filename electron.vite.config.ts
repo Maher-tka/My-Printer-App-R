@@ -18,7 +18,12 @@ const OCR_CORE_ASSET_NAMES = new Set([
   'tesseract-core-relaxedsimd-lstm.wasm.js'
 ])
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
+  // The development server opts in to the isolated Electron preview.
+  if (command === 'serve') {
+    process.env.APP_R_DEV_PREVIEW = '1'
+    delete process.env.ELECTRON_RUN_AS_NODE
+  }
   const packagedPreview = mode === 'app-r-preview'
   const fullBuild = mode === 'app-r-full'
   const env: Record<string, string> = packagedPreview ? {} : loadEnv(mode, process.cwd(), '')

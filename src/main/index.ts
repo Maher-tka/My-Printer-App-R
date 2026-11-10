@@ -248,19 +248,6 @@ app
   .whenReady()
   .then(async () => {
     logDevStartup('app.whenReady resolved')
-    if (isFastPrintCommand) {
-      if (fullBuild) return runFastPrintCommand()
-      console.error('Fast Print is disabled in the App-R development copy.')
-      app.exit(1)
-      return
-    }
-    registerBookletExportHandlers()
-    registerRustPreviewHandlers(
-      rustWorkerPath,
-      rustBookletExport,
-      rustBookletShadow,
-      rustCutterPreflight
-    )
     ipcMain.handle('layout:rust-wasm', async (event) => {
       if (
         event.senderFrame !== event.sender.mainFrame ||
@@ -274,6 +261,19 @@ app
         return null
       }
     })
+    if (isFastPrintCommand) {
+      if (fullBuild) return runFastPrintCommand()
+      console.error('Fast Print is disabled in the App-R development copy.')
+      app.exit(1)
+      return
+    }
+    registerBookletExportHandlers()
+    registerRustPreviewHandlers(
+      rustWorkerPath,
+      rustBookletExport,
+      rustBookletShadow,
+      rustCutterPreflight
+    )
     let optimizingPdf = false
     ipcMain.handle('pdf:rust-lossless', async (event, value: unknown) => {
       if (

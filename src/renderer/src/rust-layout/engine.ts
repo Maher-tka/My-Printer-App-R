@@ -13,6 +13,14 @@ interface LayoutExports extends WebAssembly.Exports {
   ): number
   layout_sheet_creep(index: number, sheets: number, total: number): number
   layout_trace_mask(width: number, height: number, threshold: number): number
+  id_pixel_buffer(length: number): number
+  id_rectify_pixels(
+    width: number,
+    height: number,
+    outWidth: number,
+    outHeight: number,
+    ...projection: number[]
+  ): number
   layout_rotated_bounds(
     centerX: number,
     centerY: number,
@@ -149,6 +157,40 @@ export function runRustRotationBounds(
     top: bounds.getFloat64(8, true),
     right: bounds.getFloat64(16, true),
     bottom: bounds.getFloat64(24, true)
+  }
+}
+
+export function runRustIdRectification(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  projection: readonly number[],
+  outWidth: number,
+  outHeight: number
+): Uint8ClampedArray<ArrayBuffer> | undefined {
+  if (
+    !engine ||
+    typeof engine.id_pixel_buffer !== 'function' ||
+    typeof engine.id_rectify_pixels !== 'function' ||
+    ![width, height, outWidth, outHeight].every((size) => Number.isSafeInteger(size) && size > 0) ||
+    data.length !== width * height * 4 ||
+    outWidth * outHeight > 4_000_000 ||
+    projection.length !== 8 ||
+    !projection.every(Number.isFinite)
+  )
+    return undefined
+  try {
+    const outputLength = outWidth * outHeight * 4
+    const offset = engine.id_pixel_buffer(data.length + outputLength)
+    if (!offset) return undefined
+    new Uint8ClampedArray(engine.memory.buffer, offset, data.length).set(data)
+    if (
+      engine.id_rectify_pixels(width, height, outWidth, outHeight, ...projection) !== outputLength
+    )
+      return undefined
+    return new Uint8ClampedArray(engine.memory.buffer, offset + data.length, outputLength).slice()
+  } catch {
+    return undefined
   }
 }
 

@@ -4,6 +4,7 @@ import {
   initializeRustLayout,
   runRustContourTrace,
   runRustCreepTotal,
+  runRustIdRectification,
   runRustLayout,
   runRustRotationBounds,
   runRustSheetCreep
@@ -45,6 +46,8 @@ import {
   getSlotCreepTranslationMm
 } from '../src/renderer/src/tools/booklet-montage/lib/creepCompensation'
 import { parsePageGroups } from '../src/renderer/src/tools/pdf-tools/model'
+import { fullIdCrop, type IdCrop } from '../src/shared/fast-print-id'
+import { idCardProjection, rectifyIdPixels } from '../src/shared/id-card-perspective'
 
 const pieces = [
   [1200, 410, 19],
@@ -258,6 +261,54 @@ const wasm = await readFile(
   'tmp/cargo-target/wasm32-unknown-unknown/release/printer_app_r_geometry.wasm'
 )
 assert.equal(await initializeRustLayout(async () => wasm), true)
+const trapezoid: IdCrop = [
+  { x: 0.12, y: 0.23 },
+  { x: 0.87, y: 0.05 },
+  { x: 0.98, y: 0.79 },
+  { x: 0.08, y: 0.94 }
+]
+assert.deepEqual(
+  runRustIdRectification(
+    Uint8ClampedArray.of(0, 1, 2, 255, 1, 2, 3, 255),
+    2,
+    1,
+    idCardProjection(fullIdCrop()),
+    1,
+    1
+  ),
+  Uint8ClampedArray.of(0, 2, 2, 255)
+)
+for (const [sourceWidth, sourceHeight, outputWidth, outputHeight, crop] of [
+  [1, 1, 7, 5, fullIdCrop()],
+  [2, 1, 1, 1, fullIdCrop()],
+  [13, 17, 31, 19, trapezoid],
+  [2200, 1350, 1063, 661, trapezoid],
+  [2, 1, 1, 1, fullIdCrop()]
+] as const) {
+  const pixels = Uint8ClampedArray.from({ length: sourceWidth * sourceHeight * 4 }, (_, index) =>
+    index % 4 === 3 && sourceHeight === 1 ? 255 : (index * 73 + (index >>> 4)) % 256
+  )
+  const actual = runRustIdRectification(
+    pixels,
+    sourceWidth,
+    sourceHeight,
+    idCardProjection(crop),
+    outputWidth,
+    outputHeight
+  )
+  assert.deepEqual(
+    actual,
+    rectifyIdPixels(pixels, sourceWidth, sourceHeight, crop, outputWidth, outputHeight)
+  )
+}
+assert.equal(
+  runRustIdRectification(new Uint8ClampedArray(4), 1, 1, idCardProjection(fullIdCrop()), 0, 1),
+  undefined
+)
+assert.equal(
+  runRustIdRectification(new Uint8ClampedArray(4), 1, 1, [1, 0, 0, 0, 1, 0, -2, 0], 1, 1),
+  undefined
+)
 assert.deepEqual(runRustRotationBounds(10, 8, 4, 6, 0, 1), {
   left: 7,
   top: 6,
@@ -341,5 +392,5 @@ await import('../src/renderer/src/tools/booklet-montage/lib/bookletImposition.te
 await import('../src/renderer/src/tools/booklet-montage/lib/creepCompensation.test')
 await import('../src/renderer/src/tools/pdf-tools/pdfOperations.test')
 console.log(
-  'Rust WASM and TypeScript match on contours, Cutter, Card, Hardcover, Sequential, Booklet and PDF split fixtures.'
+  'Rust WASM and TypeScript match on ID pixels, contours, Cutter, Card, Hardcover, Sequential, Booklet and PDF split fixtures.'
 )

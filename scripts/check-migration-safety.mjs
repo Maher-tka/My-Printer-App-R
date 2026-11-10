@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { loadConfigFromFile } from 'vite'
 
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 assert.equal(manifest.build.appId, 'com.mahertka.myprinterapp.r.development')
@@ -34,4 +36,15 @@ for (const name of [
     `${name} must remain disabled`
   )
 }
-console.log('App-R package identity and disabled commands passed.')
+
+const viteConfig = fileURLToPath(new URL('../electron.vite.config.ts', import.meta.url))
+delete process.env.APP_R_DEV_PREVIEW
+process.env.ELECTRON_RUN_AS_NODE = '1'
+assert.ok(await loadConfigFromFile({ command: 'build', mode: 'app-r-preview' }, viteConfig))
+assert.equal(process.env.APP_R_DEV_PREVIEW, undefined)
+assert.equal(process.env.ELECTRON_RUN_AS_NODE, '1')
+assert.ok(await loadConfigFromFile({ command: 'serve', mode: 'development' }, viteConfig))
+assert.equal(process.env.APP_R_DEV_PREVIEW, '1')
+assert.equal(process.env.ELECTRON_RUN_AS_NODE, undefined)
+
+console.log('App-R package identity, disabled commands, and development startup opt-in passed.')

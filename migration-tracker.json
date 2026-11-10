@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "scope": "Tracked Rust migration units, not every feature or line of code. Electron and the interface are intentionally retained for now.",
-  "updated": "2026-11-09",
+  "scope": "App-R software migration and workshop verification. Electron hosts the interface and Windows integrations. The three open units track physical proofs or workshop timings.",
+  "updated": "2026-11-10",
   "groups": [
     { "name": "Foundation", "units": [
       { "name": "Isolated application startup", "status": "converted", "note": "Standalone preview starts from disk with a separate profile, offline account mode and updates disabled. This verifies preview startup only.", "evidence": ["MIGRATION.md", "src/main/app-r-isolation.ts", "scripts/pack-app-r-preview.mjs"] },
@@ -22,7 +22,8 @@
     { "name": "Print & settings", "units": [
       { "name": "Portable settings", "status": "converted", "note": "App preference export, review, restore and undo cover language, appearance and optional performance mode. Exports can include reviewed printer assignments and allowlisted preset descriptions.", "evidence": ["src/shared/portable-settings.ts", "src/renderer/src/settings/PortableSettingsInspection.tsx", "src/renderer/src/settings/restorePortablePreferences.test.ts"] },
       { "name": "Printer and preset mapping", "status": "converted", "note": "Reviewed assignments merge into App-R. Matching presets use compatible captures already installed on the destination. Conflict, ambiguity, backup and simulated UI verification passed. Real driver proof is separate.", "evidence": ["src/main/printer-preferences.ts", "src/renderer/src/settings/PrinterAssignmentTransfer.tsx", "src/shared/portable-printer-transfer.test.ts"] },
-      { "name": "Fast Print integration", "status": "in-progress", "note": "The workshop Explorer menu contains separate Fast Print and Fast Print R entries. The App-R command opened the native window and selected the Konica C4080 PostScript queue with A4 and color. A physical proof print remains pending.", "evidence": ["MIGRATION.md", "scripts/inspect-fast-print-menu.ps1", "scripts/fast-print-menu.ps1", "src/main/printer-driver-runtime.ts"] }
+      { "name": "Fast Print integration", "status": "converted", "note": "The workshop Explorer menu contains separate Fast Print and Fast Print R entries. The App-R command opened the native window with the Konica C4080 PostScript queue. Maher confirmed a successful physical print through Fast Print R.", "evidence": ["MIGRATION.md", "scripts/inspect-fast-print-menu.ps1", "scripts/fast-print-menu.ps1", "src/main/printer-driver-runtime.ts"] },
+      { "name": "Fast Print ID perspective correction", "status": "converted", "note": "Rust WebAssembly maps the four selected crop corners to the horizontal card for preview and print. Pixel comparisons cover large images, transparency, and skew. The TypeScript fallback preserves the workflow when Rust is unavailable.", "evidence": ["rust-engine/src/id_perspective.rs", "src/renderer/src/fast-print/idArtwork.ts", "scripts/rust-layout-parity.test.ts", "scripts/verify-fast-print-id-duplex.mjs"] }
     ] },
     { "name": "PDF & files", "units": [
       { "name": "PDF operations", "status": "converted", "note": "Rust handles eligible merge, split and lossless compression and writes generated PDFs. Native proofs preserve order, vector streams, annotations, layers and precise dimensions. Rendering and unsupported-input fallbacks remain available.", "evidence": ["rust-engine/src/pdf_pages.rs", "rust-engine/src/pdf_generated.rs", "scripts/rust-pdf-pages.test.ts", "scripts/rust-generated-pdf.test.ts"] },
@@ -37,7 +38,7 @@
     { "name": "Validation", "units": [
       { "name": "Performance baselines", "status": "in-progress", "note": "Local Cutter geometry, native PDF encoding and an eight-page Fast Print preview are timed. The Fast Print R window appeared in 0.55 seconds on the workshop PC. Konica preview and representative workshop artwork timings remain pending.", "evidence": ["scripts/benchmark-cutter.ts", "MIGRATION.md"] },
       { "name": "Cross-language comparison", "status": "converted", "note": "Repeatable comparisons cover cutter contours and placement, booklet imposition and creep, card, hardcover and sequential layout, PDF writing and staged file bytes. Physical proofs are tracked separately.", "evidence": ["scripts/rust-layout-parity.test.ts", "scripts/rust-booklet-pdf-parity.test.ts", "scripts/rust-generated-pdf.test.ts", "scripts/rust-project-storage.test.ts"] },
-      { "name": "Production proofs", "status": "in-progress", "note": "Generated Cutter, Mimaki Job Folder and Booklet file proofs passed. Physical print, fold and cut verification remain pending on the workshop setup.", "evidence": ["MIGRATION.md", "scripts/cutter-export-regression.ts", "scripts/rust-booklet-pdf-parity.test.ts"] }
+      { "name": "Production proofs", "status": "in-progress", "note": "Generated Cutter, Mimaki Job Folder and Booklet file proofs passed. Maher confirmed physical printing through Fast Print R. Booklet fold and scale verification and a physical cut proof remain pending.", "evidence": ["MIGRATION.md", "scripts/cutter-export-regression.ts", "scripts/rust-booklet-pdf-parity.test.ts"] }
     ] }
   ]
 }

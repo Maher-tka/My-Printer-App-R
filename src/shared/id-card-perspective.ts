@@ -38,7 +38,7 @@ export function rectifyIdPixels(
   crop: IdCrop,
   outWidth: number,
   outHeight: number
-): Uint8ClampedArray {
+): Uint8ClampedArray<ArrayBuffer> {
   if (
     data.length !== width * height * 4 ||
     !Number.isInteger(outWidth) ||

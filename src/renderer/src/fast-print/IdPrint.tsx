@@ -16,7 +16,7 @@ import {
   MAX_IDS_PER_SHEET,
   DEFAULT_ID_SHEET_SETTINGS,
   idPrintedSize,
-  horizontalIdSide,
+  landscapeIdCrop,
   type IdCrop,
   type IdPoint
 } from '../../../shared/fast-print-id'
@@ -98,20 +98,15 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
           if (cancelled) return
           const restored: [IdSide | null, IdSide | null] = [null, null]
           for (const [index, side] of batch.idDraft.sides.entries()) {
-            const source = loaded.find((item) => item.id === side?.sourceId)
-            if (!side || !source) continue
-            const horizontal = {
-              ...horizontalIdSide(source.canvas.width, source.canvas.height, side),
+            if (!side || !loaded.some((item) => item.id === side.sourceId)) continue
+            // The sheet renderer handles landscape output without changing the saved crop.
+            restored[index] = {
+              ...side,
               ...(side.sheetTurns === undefined
                 ? {}
                 : { sheetTurns: side.sheetTurns % 2 ? 0 : side.sheetTurns })
             }
-            restored[index] =
-              horizontal.turns !== side.turns || horizontal.crop !== side.crop
-                ? await analyzer.orient(source, horizontal)
-                : horizontal
           }
-          if (cancelled) return
           setSources(loaded)
           setSides(restored)
           setActive(batch.idDraft.active)
@@ -204,7 +199,6 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
               side.crop,
               preset,
               getPerformancePreset() === 'low-end' ? 60 : 85,
-              undefined,
               {
                 count,
                 cellHeightMm: copiesLayout.layout.cellHeightMm,
@@ -240,10 +234,36 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
       (previous) => previous.map((value, i) => (i === active ? next : value)) as typeof previous
     )
   }
+  function updateCrop(crop: IdCrop) {
+    if (!side || !art) return
+    const mapsShortEdge = (selection: IdCrop) =>
+      landscapeIdCrop(art.width, art.height, selection) !== selection
+    const needsOrientationCheck =
+      isFullIdCrop(crop) || mapsShortEdge(crop) !== mapsShortEdge(side.crop)
+    updateSide({
+      ...side,
+      crop,
+      angleDegrees: undefined,
+      orientationVerified: needsOrientationCheck ? false : side.orientationVerified
+    })
+  }
   function moveCorner(index: number, point: IdPoint) {
     if (!side) return
     const crop = side.crop.map((value, i) => (i === index ? point : value)) as IdCrop
-    if (validIdCrop(crop)) updateSide({ ...side, crop })
+    if (validIdCrop(crop)) updateCrop(crop)
+  }
+  async function autoCropSide() {
+    if (!side || !art || !source) return
+    setBusy(true)
+    setError('')
+    try {
+      const crop = autoIdCrop(art)
+      updateSide(await analyzer.orient(source, { ...side, crop, angleDegrees: undefined }))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setBusy(false)
+    }
   }
   async function addFiles(files: FileList | null) {
     if (!files?.length) return
@@ -288,21 +308,14 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
       preparingSheets = true
       // ID sides are one duplex document: never insert a batch blank between front and back.
       for (let i = 0; i < 2; i++) {
-        const sheet = drawIdSheet(
-          oriented[i]!,
-          sides[i]!.crop,
-          preset,
-          300,
-          sides[i]!.angleDegrees,
-          {
-            count,
-            cellHeightMm: copiesLayout.layout!.cellHeightMm,
-            back: i === 1,
-            settings: sheetSettings,
-            sheetTurns: sides[i]!.sheetTurns,
-            layout: copiesLayout.layout!
-          }
-        )
+        const sheet = drawIdSheet(oriented[i]!, sides[i]!.crop, preset, 300, {
+          count,
+          cellHeightMm: copiesLayout.layout!.cellHeightMm,
+          back: i === 1,
+          settings: sheetSettings,
+          sheetTurns: sides[i]!.sheetTurns,
+          layout: copiesLayout.layout!
+        })
         try {
           await window.fastPrint.sheet(sheet.toDataURL('image/png'))
         } finally {
@@ -825,9 +838,7 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
                   type="button"
                   variant="outline"
                   disabled={busy || sent}
-                  onClick={() =>
-                    updateSide({ ...side, crop: autoIdCrop(art), angleDegrees: undefined })
-                  }
+                  onClick={() => void autoCropSide()}
                 >
                   <Scan aria-hidden="true" />
                   {t('Auto crop')}
@@ -835,9 +846,7 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
                 <ActionButton
                   action="reset"
                   disabled={busy || sent}
-                  onClick={() =>
-                    updateSide({ ...side, crop: fullIdCrop(), angleDegrees: undefined })
-                  }
+                  onClick={() => updateCrop(fullIdCrop())}
                 >
                   {t('Reset crop')}
                 </ActionButton>

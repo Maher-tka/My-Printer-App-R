@@ -19,6 +19,7 @@ const idsPerSheet = Number(
 )
 assert.ok(Number.isInteger(idsPerSheet) && idsPerSheet >= 1 && idsPerSheet <= 24)
 const geometryOnly = process.env.ID_GEOMETRY_ONLY === '1'
+const rustLayout = process.env.ID_VERIFY_RUST_LAYOUT === '1'
 const output = process.env.ID_PROOF_OUTPUT
   ? resolve(root, process.env.ID_PROOF_OUTPUT)
   : resolve(
@@ -102,6 +103,18 @@ if (typeof electron === 'string') {
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
       })
       await window.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/id-proof.html`)
+      if (rustLayout) {
+        const wasm = await readFile(
+          join(root, 'tmp/cargo-target/wasm32-unknown-unknown/release/printer_app_r_geometry.wasm')
+        )
+        const initialized = await window.webContents.executeJavaScript(`(async () => {
+          const { initializeRustLayout, runRustIdRectification } = await import('/src/rust-layout/engine.ts')
+          const bytes = Uint8Array.from(atob(${JSON.stringify(wasm.toString('base64'))}), char => char.charCodeAt(0))
+          return (await initializeRustLayout(async () => bytes)) &&
+            runRustIdRectification(new Uint8ClampedArray(4), 1, 1, [1, 0, 0, 0, 1, 0, 0, 0], 1, 1)?.[3] === 255
+        })()`)
+        assert.equal(initialized, true, 'The proof renderer did not load Rust ID rectification')
+      }
       console.log('Rendering original and rotated ID pictures...')
       // Independently marked visible edges in decoded/EXIF-corrected coordinates.
       // Geometry only; no identity content is committed to the repository.
@@ -119,10 +132,12 @@ if (typeof electron === 'string') {
         const { loadIdArtwork, autoIdCrop, drawIdSheet, IdAutoAnalyzer, orientIdArtwork } =
           await import('/src/fast-print/idArtwork.ts')
         const {
+          idCardAngle,
           idCardPlacement,
           idCopiesLayout,
           rotateIdSide,
           horizontalIdSide,
+          landscapeIdCrop,
           DEFAULT_ID_SHEET_SETTINGS,
           idPrintedSize,
           idCopyCenters
@@ -290,20 +305,15 @@ if (typeof electron === 'string') {
                 )
               )
             const oriented = orientIdArtwork({ id: 'proof', name: source.name, canvas }, side.turns)
-            const outputPlacement = idCardPlacement(
+            const outputAngle = idCardAngle(
               oriented.width,
               oriented.height,
-              side.crop,
-              'A4'
+              landscapeIdCrop(oriented.width, oriented.height, side.crop)
             )
             const dx = expected ? expected[1].x - expected[0].x + expected[2].x - expected[3].x : 1
             const dy = expected ? expected[1].y - expected[0].y + expected[2].y - expected[3].y : 0
             const orientationAngle =
-              ((Math.atan2(dy, dx) * 180) / Math.PI +
-                side.turns * 90 -
-                outputPlacement.angleDegrees +
-                720) %
-              360
+              ((Math.atan2(dy, dx) * 180) / Math.PI + side.turns * 90 - outputAngle + 720) % 360
             const placement = idCardPlacement(canvas.width, canvas.height, crop, 'A4')
             const selected = crop.map((p) => ({ x: p.x * canvas.width, y: p.y * canvas.height }))
             let expectedCount = 0,
@@ -419,7 +429,6 @@ if (typeof electron === 'string') {
                 side.crop,
                 { printer: 'Verification only', paper: 'A4', pagesPerSheet: 1, color },
                 300,
-                undefined,
                 {
                   count: profileCount,
                   cellHeightMm: layout.cellHeightMm,
@@ -507,6 +516,7 @@ if (typeof electron === 'string') {
           {
             sourceFolder,
             idsPerSheet,
+            rustLayout,
             sources: sources.map(({ base64, ...source }) => source),
             results
           },
@@ -532,7 +542,11 @@ if (typeof electron === 'string') {
           )
         if (item.coverage !== null) {
           assert.ok(item.coverage > 0.94, `${item.source} ${item.variant}: crop clips the card`)
-          assert.ok(item.precision > 0.8, `${item.source} ${item.variant}: too much background`)
+          const minPrecision = item.variant === 'original' ? 0.93 : 0.8
+          assert.ok(
+            item.precision > minPrecision,
+            `${item.source} ${item.variant}: too much background`
+          )
         }
         if (item.variant.includes('plus45')) assert.ok(Math.abs(item.angle - 45) < 3)
         if (item.variant.includes('minus45')) assert.ok(Math.abs(item.angle + 45) < 3)

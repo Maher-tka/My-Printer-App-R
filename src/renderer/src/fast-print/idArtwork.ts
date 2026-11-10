@@ -1,6 +1,6 @@
 import {
   detectIdCrop,
-  idCardPlacement,
+  landscapeIdCrop,
   initialIdSide,
   idCopiesLayout,
   idCopyCenters,
@@ -16,7 +16,8 @@ import type { FastPrintPreset } from '../../../shared/fast-print'
 import { loadPdfDocument, destroyPdfDocument } from '../tools/booklet-montage/lib/pdfWorker'
 import { getPerformancePreset } from '@/performance/performanceSettings'
 import { idHeaderOrientation } from '../../../shared/id-orientation'
-import { rectifyIdPixels } from '../../../shared/id-card-perspective'
+import { idCardProjection, rectifyIdPixels } from '../../../shared/id-card-perspective'
+import { runRustIdRectification } from '../rust-layout/engine'
 import type { IdTextOrientationReader } from './idTextOrientation'
 
 export interface IdArtwork {
@@ -52,33 +53,11 @@ export class IdAutoAnalyzer {
   }
   async orient(source: IdArtwork, side: IdSide): Promise<IdSide> {
     const art = orientIdArtwork(source, side.turns)
-    const placement = idCardPlacement(
-      art.width,
-      art.height,
-      side.crop,
-      'A4',
-      false,
-      side.angleDegrees
-    )
-    const card = document.createElement('canvas'),
-      scale = 900 / placement.width
-    card.width = 900
-    card.height = Math.max(1, Math.round(placement.height * scale))
-    const context = card.getContext('2d', { willReadFrequently: true })!
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, card.width, card.height)
-    context.transform(
-      scale * placement.cos,
-      -scale * placement.sin,
-      scale * placement.sin,
-      scale * placement.cos,
-      -placement.left * scale,
-      -placement.top * scale
-    )
-    context.drawImage(art, 0, 0)
-    const pixels = context.getImageData(0, 0, card.width, card.height)
-    let orientation = idHeaderOrientation(pixels.data, card.width, card.height)
+    let orientation: 0 | 2 | null = null
     try {
+      const card = rectifyIdArtwork(art, side.crop, 900, DEFAULT_ID_SHEET_SETTINGS.heightMm * 10)
+      const pixels = card.getContext('2d')!.getImageData(0, 0, card.width, card.height)
+      orientation = idHeaderOrientation(pixels.data, card.width, card.height)
       if (orientation === null) {
         const { IdTextOrientationReader } = await import('./idTextOrientation')
         if (this.stopped) return side
@@ -88,7 +67,6 @@ export class IdAutoAnalyzer {
     } catch {
       /* Keep the editable crop when recognition is unavailable or ambiguous. */
     } finally {
-      card.width = card.height = 0
       if (art !== source.canvas) art.width = art.height = 0
     }
     return orientation === 2
@@ -184,10 +162,11 @@ export function autoIdCrop(canvas: HTMLCanvasElement): IdCrop {
 const rectifiedCards = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>()
 export function rectifyIdArtwork(
   artwork: HTMLCanvasElement,
-  crop: IdCrop,
+  selection: IdCrop,
   width: number,
   height: number
 ): HTMLCanvasElement {
+  const crop = landscapeIdCrop(artwork.width, artwork.height, selection)
   let cache = rectifiedCards.get(artwork)
   if (!cache) {
     cache = new Map()
@@ -202,10 +181,16 @@ export function rectifyIdArtwork(
   const source = artwork
     .getContext('2d', { willReadFrequently: true })!
     .getImageData(0, 0, artwork.width, artwork.height)
-  const pixels = rectifyIdPixels(source.data, artwork.width, artwork.height, crop, width, height)
-  canvas
-    .getContext('2d')!
-    .putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0)
+  const pixels =
+    runRustIdRectification(
+      source.data,
+      artwork.width,
+      artwork.height,
+      idCardProjection(crop),
+      width,
+      height
+    ) ?? rectifyIdPixels(source.data, artwork.width, artwork.height, crop, width, height)
+  canvas.getContext('2d')!.putImageData(new ImageData(pixels, width, height), 0, 0)
   if (cache.size >= 4) cache.delete(cache.keys().next().value!)
   cache.set(key, canvas)
   return canvas
@@ -215,7 +200,6 @@ export function drawIdSheet(
   crop: IdCrop,
   preset: FastPrintPreset,
   dpi = 300,
-  _angleDegrees?: number,
   copies?: {
     count: number
     cellHeightMm: number
