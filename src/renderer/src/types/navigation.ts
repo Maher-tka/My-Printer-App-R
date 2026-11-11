@@ -5,6 +5,7 @@ export type AppRoute =
   | 'hardcover-cover'
   | 'cutter-montage'
   | 'card-montage'
+  | 'montage'
   | 'sequential-number'
   | 'jobs'
   | 'exports'

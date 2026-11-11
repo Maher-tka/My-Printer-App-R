@@ -65,21 +65,35 @@ export function endPdfLayer(page: ReturnType<PDFDocument['addPage']>) {
   page.pushOperators(PDFOperator.of(PDFOperatorNames.EndMarkedContent))
 }
 
-export function installCutSpot(pdf: PDFDocument, page: ReturnType<PDFDocument['addPage']>) {
+export function installCutSpot(
+  pdf: PDFDocument,
+  page: ReturnType<PDFDocument['addPage']>,
+  includeRegistration = true
+) {
   const tint = pdf.context.register(
     pdf.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [0, 1, 0, 0], N: 1 })
   )
   page.node.set(PDFName.of('Resources'), page.node.Resources() ?? pdf.context.obj({}))
   const resources = page.node.Resources()!
-  const blackTint = pdf.context.register(
-    pdf.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [0, 0, 0, 1], N: 1 })
-  )
+  const blackTint = includeRegistration
+    ? pdf.context.register(
+        pdf.context.obj({
+          FunctionType: 2,
+          Domain: [0, 1],
+          C0: [0, 0, 0, 0],
+          C1: [0, 0, 0, 1],
+          N: 1
+        })
+      )
+    : undefined
   resources.set(
     PDFName.of('ColorSpace'),
     pdf.context.obj({
       CutContour: ['Separation', 'CutContour', 'DeviceCMYK', tint],
-      MimakiFCRM: ['Separation', 'MimakiFCRM', 'DeviceCMYK', blackTint],
-      MimakiFCRMDir: ['Separation', 'MimakiFCRMDir', 'DeviceCMYK', blackTint]
+      ...(blackTint && {
+        MimakiFCRM: ['Separation', 'MimakiFCRM', 'DeviceCMYK', blackTint],
+        MimakiFCRMDir: ['Separation', 'MimakiFCRMDir', 'DeviceCMYK', blackTint]
+      })
     })
   )
 }

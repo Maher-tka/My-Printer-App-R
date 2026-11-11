@@ -4,19 +4,17 @@ import type { AppUpdateActionResult, AppUpdateSnapshot } from '../../../shared/u
 const unavailableState: AppUpdateSnapshot = {
   enabled: false,
   status: 'disabled',
-  currentVersion: '0.2.5',
-  message: 'Automatic updates are available in the installed app.'
+  currentVersion: '',
+  message: 'Automatic updates are available in the full App-R build.'
 }
 
 export function useAppUpdates(): {
   state: AppUpdateSnapshot
-  isLoading: boolean
   isChecking: boolean
   checkForUpdates: () => Promise<AppUpdateActionResult>
-  installUpdate: () => Promise<AppUpdateActionResult>
+  openRelease: () => Promise<AppUpdateActionResult>
 } {
   const [state, setState] = useState<AppUpdateSnapshot>(unavailableState)
-  const [isLoading, setIsLoading] = useState(Boolean(window.printerApp?.updates))
 
   useEffect(() => {
     let active = true
@@ -29,7 +27,6 @@ export function useAppUpdates(): {
       receivedEvent = true
       if (active) {
         setState(nextState)
-        setIsLoading(false)
       }
     })
     void updates
@@ -39,9 +36,6 @@ export function useAppUpdates(): {
       })
       .catch(() => {
         // A failed bridge request must not prevent the workspace from opening.
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
       })
 
     return () => {
@@ -58,19 +52,18 @@ export function useAppUpdates(): {
     return result
   }, [state])
 
-  const installUpdate = useCallback(async (): Promise<AppUpdateActionResult> => {
+  const openRelease = useCallback(async (): Promise<AppUpdateActionResult> => {
     const updates = window.printerApp?.updates
     if (!updates) return { ok: false, state, error: state.message }
-    const result = await updates.install()
-    setState(result.state)
+    const result = await updates.openRelease()
+    if (!result.ok && result.error) setState({ ...result.state, message: result.error })
     return result
   }, [state])
 
   return {
     state,
-    isLoading,
     isChecking: state.status === 'checking',
     checkForUpdates,
-    installUpdate
+    openRelease
   }
 }

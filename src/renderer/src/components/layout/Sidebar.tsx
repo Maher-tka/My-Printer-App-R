@@ -5,6 +5,7 @@ import {
   CreditCard,
   Hash,
   Home,
+  LayoutGrid,
   PenLine,
   PanelLeftOpen,
   PanelLeftClose,
@@ -32,6 +33,7 @@ interface NavItem {
 
 const productionItems: NavItem[] = [
   { route: 'dashboard', label: 'Dashboard', icon: Home },
+  { route: 'montage', label: 'Montage', icon: LayoutGrid },
   { route: 'card-montage', label: 'Card Montage', icon: CreditCard },
   { route: 'booklet-montage', label: 'Booklet Montage', icon: BookOpen },
   { route: 'hardcover-cover', label: 'Hardcover Cover', icon: SquareStack },

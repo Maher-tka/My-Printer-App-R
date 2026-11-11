@@ -2,12 +2,14 @@ import { printerPreferencesMessages } from './printerPreferencesMessages'
 import { stickerSheetMessages } from './stickerSheetMessages'
 import { pdfToolsMessages } from './pdfToolsMessages'
 import { performanceMessages } from './performanceMessages'
+import { montageMessages } from './montageMessages'
 // App-owned English copy is the stable key. Missing translations fall back to English.
 export const messages: Record<string, { fr: string; ar: string }> = {
   ...printerPreferencesMessages,
   ...stickerSheetMessages,
   ...pdfToolsMessages,
   ...performanceMessages,
+  ...montageMessages,
   'App-R preview': { fr: 'Aperçu App-R', ar: 'معاينة App-R' },
   'Transfer app preferences': {
     fr: 'Transférer les préférences de l’application',
@@ -2408,6 +2410,38 @@ export const messages: Record<string, { fr: string; ar: string }> = {
   'Check now': {
     fr: 'Vérifier maintenant',
     ar: 'تحقق الآن'
+  },
+  'Update available': {
+    fr: 'Mise à jour disponible',
+    ar: 'يتوفر تحديث'
+  },
+  'View release': {
+    fr: 'Voir la version',
+    ar: 'عرض الإصدار'
+  },
+  'Updates are checked automatically on launch.': {
+    fr: 'Les mises à jour sont vérifiées automatiquement au démarrage.',
+    ar: 'يتم التحقق من التحديثات تلقائيًا عند التشغيل.'
+  },
+  'Automatic updates are available in the full App-R build.': {
+    fr: 'La version complète d’App-R vérifie automatiquement les mises à jour.',
+    ar: 'يتحقق الإصدار الكامل من App-R من التحديثات تلقائيًا.'
+  },
+  'Open the release to download the update.': {
+    fr: 'Ouvrez la page de la version pour télécharger la mise à jour.',
+    ar: 'افتح صفحة الإصدار لتنزيل التحديث.'
+  },
+  'You’re running the latest available version.': {
+    fr: 'Vous utilisez la dernière version disponible.',
+    ar: 'أنت تستخدم أحدث إصدار متاح.'
+  },
+  'Could not check for updates. Try again from Settings.': {
+    fr: 'Impossible de vérifier les mises à jour. Réessayez depuis les paramètres.',
+    ar: 'تعذر التحقق من التحديثات. حاول مرة أخرى من الإعدادات.'
+  },
+  'Could not open the App-R release in your browser.': {
+    fr: 'Impossible d’ouvrir la version d’App-R dans votre navigateur.',
+    ar: 'تعذر فتح إصدار App-R في متصفحك.'
   },
   Downloading: {
     fr: 'Téléchargement',

@@ -1,258 +1,136 @@
-import { app, BrowserWindow, ipcMain, Notification } from 'electron'
-import electronUpdater, { type ProgressInfo, type UpdateInfo } from 'electron-updater'
+import { app, BrowserWindow, ipcMain, Notification, shell } from 'electron'
 import type { AppUpdateActionResult, AppUpdateSnapshot } from '../shared/update-types.js'
-import { hasUnsavedProject } from './project-persistence.js'
+import { readAppRRelease } from './online-account.js'
 import { recordAppError } from './release-runtime.js'
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000
 const STATE_EVENT = 'updates:state-changed'
-const STARTUP_CHECK_TIMEOUT_MS = 15_000
-const STARTUP_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1_000
+const RELEASES = 'https://github.com/Maher-tka/My-Printer-App-R/releases/tag/v'
+const VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/
 
 let state: AppUpdateSnapshot
-let checkInProgress: Promise<AppUpdateActionResult> | null = null
-let handlersRegistered = false
-let updaterConfigured = false
+let checkInProgress: Promise<AppUpdateActionResult> | undefined
+let notifiedVersion: string | undefined
+let updateNotification: Notification | undefined
 
-const { autoUpdater } = electronUpdater
-
-export function registerAppUpdaterHandlers(previewOnly = false): void {
-  if (handlersRegistered) return
-  handlersRegistered = true
-
-  state = createInitialState(previewOnly)
-
-  ipcMain.handle('updates:get-state', (): AppUpdateSnapshot => ({ ...state }))
-  ipcMain.handle('updates:check', checkForUpdates)
-  ipcMain.handle('updates:install', () => installDownloadedUpdate())
-
-  if (!state.enabled) return
-
-  configureUpdater()
-
-  // The renderer holds the workspace until this check/download/install finishes.
-  void checkForUpdates()
-
-  const recurringCheckTimer = setInterval(() => {
-    void checkForUpdates()
-  }, CHECK_INTERVAL_MS)
-  recurringCheckTimer.unref()
-}
-
-function createInitialState(previewOnly: boolean): AppUpdateSnapshot {
-  if (previewOnly) {
-    return {
-      enabled: false,
-      status: 'disabled',
-      currentVersion: app.getVersion(),
-      message: 'This App-R build is updated manually.'
-    }
-  }
-  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) {
-    return {
-      enabled: false,
-      status: 'disabled',
-      currentVersion: app.getVersion(),
-      message: process.env.PORTABLE_EXECUTABLE_FILE
-        ? 'Portable builds are updated manually. Install the Setup build for automatic updates.'
-        : 'Automatic updates are available in the installed app.'
-    }
-  }
-
-  return {
-    enabled: true,
-    startupPending: true,
-    status: 'idle',
+export function registerAppUpdaterHandlers(previewOnly: boolean): void {
+  if (state) return
+  const enabled = app.isPackaged && !previewOnly
+  state = {
+    enabled,
+    status: enabled ? 'idle' : 'disabled',
     currentVersion: app.getVersion(),
-    message: 'Updates are checked automatically on launch.'
+    message: enabled
+      ? 'Updates are checked automatically on launch.'
+      : 'Automatic updates are available in the full App-R build.'
   }
+
+  ipcMain.handle('updates:get-state', () => ({ ...state }))
+  ipcMain.handle('updates:check', checkForUpdates)
+  ipcMain.handle('updates:open-release', async (): Promise<AppUpdateActionResult> => {
+    const version = state.availableVersion
+    if (!version) return { ok: false, state: { ...state }, error: 'No update is available.' }
+    try {
+      await shell.openExternal(RELEASES + version)
+      return { ok: true, state: { ...state } }
+    } catch (error) {
+      recordAppError('app-updater-open', error)
+      return {
+        ok: false,
+        state: { ...state },
+        error: 'Could not open the App-R release in your browser.'
+      }
+    }
+  })
+
+  if (!enabled) return
+  void checkForUpdates()
+  setInterval(() => void checkForUpdates(), CHECK_INTERVAL_MS).unref()
 }
 
-function configureUpdater(): void {
-  if (updaterConfigured) return
-  updaterConfigured = true
-
-  autoUpdater.autoDownload = true
-  autoUpdater.autoInstallOnAppQuit = true
-  autoUpdater.allowPrerelease = false
-
-  autoUpdater.on('checking-for-update', () => {
-    updateState({
-      status: 'checking',
-      message: 'Checking for updates…',
-      downloadPercent: undefined
-    })
-  })
-
-  autoUpdater.on('update-available', (info: UpdateInfo) => {
-    updateState({
-      status: 'available',
-      availableVersion: info.version,
-      releaseDate: info.releaseDate,
-      message: `Version ${info.version} is available. Downloading…`
-    })
-  })
-
-  autoUpdater.on('download-progress', (progress: ProgressInfo) => {
-    const percent = Math.max(0, Math.min(100, Math.round(progress.percent)))
-    updateState({
-      status: 'downloading',
-      downloadPercent: percent,
-      message: `Downloading update… ${percent}%`
-    })
-  })
-
-  autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
-    updateState({
-      status: 'downloaded',
-      availableVersion: info.version,
-      releaseDate: info.releaseDate,
-      downloadPercent: 100,
-      message: `Version ${info.version} is ready. Restart to finish updating.`
-    })
-    if (!state.startupPending) showReadyNotification(info.version)
-  })
-
-  autoUpdater.on('update-not-available', (info: UpdateInfo) => {
-    updateState({
-      status: 'up-to-date',
-      availableVersion: undefined,
-      releaseDate: info.releaseDate,
-      downloadPercent: undefined,
-      message: `Version ${state.currentVersion} is up to date.`,
-      lastCheckedAt: new Date().toISOString()
-    })
-  })
-
-  autoUpdater.on('error', (error: Error) => {
-    recordAppError('app-updater', error)
-    updateState({
-      status: 'error',
-      startupPending: false,
-      message: getErrorMessage(error),
-      downloadPercent: undefined,
-      lastCheckedAt: new Date().toISOString()
-    })
-  })
-}
-
-async function checkForUpdates(): Promise<AppUpdateActionResult> {
+function checkForUpdates(): Promise<AppUpdateActionResult> {
   if (!state.enabled) {
-    return { ok: false, state: { ...state }, error: state.message }
+    return Promise.resolve({ ok: false, state: { ...state }, error: state.message })
   }
-
-  if (['available', 'downloading', 'downloaded', 'installing'].includes(state.status)) {
-    return { ok: true, state: { ...state } }
-  }
-
-  if (checkInProgress) return checkInProgress
-
-  checkInProgress = runUpdateCheck()
-
-  try {
-    return await checkInProgress
-  } finally {
-    checkInProgress = null
-  }
+  checkInProgress ??= runUpdateCheck().finally(() => {
+    checkInProgress = undefined
+  })
+  return checkInProgress
 }
 
 async function runUpdateCheck(): Promise<AppUpdateActionResult> {
-  const atStartup = Boolean(state.startupPending)
+  updateState({ status: 'checking', message: 'Checking for updates…' })
   try {
-    const check = autoUpdater.checkForUpdates()
-    const result = atStartup
-      ? await withTimeout(check, STARTUP_CHECK_TIMEOUT_MS, 'The startup update check timed out.')
-      : await check
-    updateState({ lastCheckedAt: new Date().toISOString() })
-    if (atStartup && result?.downloadPromise) {
-      await withTimeout(
-        result.downloadPromise,
-        STARTUP_DOWNLOAD_TIMEOUT_MS,
-        'The startup update download timed out.'
-      )
-      if (state.startupPending && state.status === 'downloaded') {
-        const installed = installDownloadedUpdate(true)
-        if (installed.ok) return installed
-      }
-    } else if (result?.downloadPromise) {
-      // Background downloads report failures through the updater error event.
-      void result.downloadPromise.catch(() => {})
+    const release = await readAppRRelease()
+    const latest = typeof release.version === 'string' ? VERSION.exec(release.version) : null
+    const installed = VERSION.exec(state.currentVersion)
+    if (
+      !latest ||
+      !installed ||
+      latest[0] !== release.version ||
+      installed[0] !== state.currentVersion ||
+      typeof release.published_at !== 'string' ||
+      !Number.isFinite(Date.parse(release.published_at))
+    )
+      throw new Error('Invalid App-R release metadata.')
+
+    const difference = [1, 2, 3]
+      .map((index) => Number(latest[index]) - Number(installed[index]))
+      .find((part) => part !== 0)
+    const version = latest[0]
+    const lastCheckedAt = new Date().toISOString()
+    if (difference !== undefined && difference > 0) {
+      updateState({
+        status: 'available',
+        availableVersion: version,
+        message: 'Open the release to download the update.',
+        lastCheckedAt
+      })
+      notifyAboutRelease(version)
+    } else {
+      updateState({
+        status: 'up-to-date',
+        availableVersion: undefined,
+        message: 'You’re running the latest available version.',
+        lastCheckedAt
+      })
     }
-    if (atStartup) updateState({ startupPending: false })
     return { ok: true, state: { ...state } }
   } catch (error) {
     recordAppError('app-updater-check', error)
-    updateState({
-      status: 'error',
-      startupPending: false,
-      message: getErrorMessage(error),
-      downloadPercent: undefined,
-      lastCheckedAt: new Date().toISOString()
-    })
-    return { ok: false, state: { ...state }, error: getErrorMessage(error) }
+    const message = 'Could not check for updates. Try again from Settings.'
+    updateState({ status: 'error', message, lastCheckedAt: new Date().toISOString() })
+    return { ok: false, state: { ...state }, error: message }
   }
-}
-
-function installDownloadedUpdate(atStartup = false): AppUpdateActionResult {
-  if (state.status !== 'downloaded') {
-    const error = 'No downloaded update is ready to install.'
-    return { ok: false, state: { ...state }, error }
-  }
-
-  if (BrowserWindow.getAllWindows().some(hasUnsavedProject)) {
-    const error = 'Save your open project before restarting to update.'
-    updateState({ message: error })
-    return { ok: false, state: { ...state }, error }
-  }
-
-  updateState({ status: 'installing', message: 'Installing update…' })
-  setTimeout(() => {
-    if (state.status !== 'installing' || (atStartup && !state.startupPending)) return
-    try {
-      // Startup is automatic; manual restarts retain the installer UI.
-      autoUpdater.quitAndInstall(atStartup, true)
-    } catch (error) {
-      recordAppError('app-updater-install', error)
-      updateState({ status: 'error', startupPending: false, message: getErrorMessage(error) })
-    }
-  }, 200)
-  return { ok: true, state: { ...state } }
 }
 
 function updateState(changes: Partial<AppUpdateSnapshot>): void {
   state = { ...state, ...changes }
-
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send(STATE_EVENT, { ...state })
-    }
+    if (!window.isDestroyed()) window.webContents.send(STATE_EVENT, { ...state })
   }
 }
 
-function showReadyNotification(version: string): void {
-  if (!Notification.isSupported()) return
-
-  new Notification({
-    title: 'My Printer App update ready',
-    body: `Version ${version} will install when you close the app, or restart now from Settings.`
-  }).show()
-}
-
-function getErrorMessage(error: unknown): string {
-  const detail = error instanceof Error ? error.message : String(error)
-  return `Could not check for updates. ${detail}`
-}
-
-async function withTimeout<T>(promise: Promise<T>, delay: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+function notifyAboutRelease(version: string): void {
+  if (notifiedVersion === version || !Notification.isSupported()) return
   try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), delay)
+    const notification = new Notification({
+      title: 'My Printer App-R update available',
+      body: `Version ${version} is available. Click to open the release.`
+    })
+    notification.once('click', () => {
+      void shell.openExternal(RELEASES + version).catch((error) => {
+        recordAppError('app-updater-open', error)
       })
-    ])
-  } finally {
-    clearTimeout(timer)
+    })
+    notification.once('close', () => {
+      if (updateNotification === notification) updateNotification = undefined
+    })
+    updateNotification?.close()
+    updateNotification = notification
+    notification.show()
+    notifiedVersion = version
+  } catch (error) {
+    recordAppError('app-updater-notification', error)
   }
 }

@@ -88,8 +88,13 @@ const limited = cloudLicenseSnapshot(limitedState)
 assert.equal(canUseSubscriptionTool(limited, 'booklet-montage'), true)
 assert.equal(canUseSubscriptionTool(limited, 'cutter-montage'), false)
 assert.equal(canUseSubscriptionTool(limited, 'card-montage'), false)
+assert.equal(canUseSubscriptionTool(limited, 'montage'), false)
 assert.equal(canUseSubscriptionTool(limited, 'fast-print'), false)
 assert.equal(productionAccessError(limited, 'paid-tools', 'booklet-montage'), null)
+assert.equal(
+  productionAccessError({ ...limited, allowedTools: ['card-montage'] }, 'paid-tools', 'montage'),
+  null
+)
 assert.match(productionAccessError(limited, 'paid-tools', 'cutter-montage')!, /not included/)
 assert.match(productionAccessError(limited, 'paid-tools')!, /Choose an included tool/)
 assert.match(productionAccessError(limited, 'batch-exports', 'booklet-montage')!, /Batch exports/)

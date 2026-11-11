@@ -172,7 +172,7 @@ export async function createCardJpegPdf(bytes: Uint8Array): Promise<Uint8Array> 
   return saveGeneratedPdf(doc)
 }
 
-export async function loadCardJpegArtwork(file: File): Promise<CardArtwork> {
+export async function loadCardJpegArtwork(file: File, previewMaxSize = 1200): Promise<CardArtwork> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const info = readCardJpegInfo(bytes)
   if (info.width * info.height > 40_000_000)
@@ -191,7 +191,7 @@ export async function loadCardJpegArtwork(file: File): Promise<CardArtwork> {
   try {
     const page = await pdf.getPage(1)
     const viewport = page.getViewport({
-      scale: Math.min(2, 1200 / Math.max(placement.width, placement.height))
+      scale: Math.min(2, previewMaxSize / Math.max(placement.width, placement.height))
     })
     canvas.width = Math.max(1, Math.ceil(viewport.width))
     canvas.height = Math.max(1, Math.ceil(viewport.height))

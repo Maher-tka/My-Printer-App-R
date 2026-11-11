@@ -227,8 +227,7 @@ export function SettingsPage({
 function UpdatesSettings(): JSX.Element {
   const { t } = useLanguage()
 
-  const { state, isChecking, checkForUpdates, installUpdate } = useAppUpdates()
-  const isDownloaded = state.status === 'downloaded'
+  const { state, isChecking, checkForUpdates, openRelease } = useAppUpdates()
 
   return (
     <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
@@ -236,30 +235,21 @@ function UpdatesSettings(): JSX.Element {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold text-foreground">{t('App updates')}</h3>
-          <Badge variant={updateBadgeVariant(state)}>{updateBadgeLabel(state)}</Badge>
+          <Badge variant={updateBadgeVariant(state)}>
+            {t(updateBadgeLabel(state))}
+            {state.status === 'available' && <span dir="ltr">v{state.availableVersion}</span>}
+          </Badge>
         </div>
-        <p className="mt-1 text-sm leading-5 text-muted-foreground">{state.message}</p>
-        {state.status === 'downloading' ? (
-          <div
-            className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label={t('Update download progress')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={state.downloadPercent ?? 0}
-          >
-            <div
-              className="h-full rounded-full bg-primary"
-              style={{ width: `${state.downloadPercent ?? 0}%` }}
-            />
-          </div>
-        ) : null}
+        <p role="status" className="mt-1 text-sm leading-5 text-muted-foreground">
+          {t(state.message)}
+        </p>
       </div>
-      {isDownloaded ? (
-        <Button type="button" size="sm" onClick={() => void installUpdate()}>
-          {t('Restart to update')}
-        </Button>
-      ) : (
+      <div className="flex flex-wrap gap-2">
+        {state.availableVersion && (
+          <Button type="button" size="sm" onClick={() => void openRelease()}>
+            {t('View release')}
+          </Button>
+        )}
         <Button
           type="button"
           size="sm"
@@ -273,7 +263,7 @@ function UpdatesSettings(): JSX.Element {
           />
           {isChecking ? t('Checking…') : t('Check now')}
         </Button>
-      )}
+      </div>
     </div>
   )
 }
@@ -281,28 +271,22 @@ function UpdatesSettings(): JSX.Element {
 function updateBadgeLabel(state: AppUpdateSnapshot): string {
   switch (state.status) {
     case 'available':
-    case 'downloading':
-      return 'Downloading'
-    case 'downloaded':
-      return 'Ready'
+      return 'Update available'
     case 'up-to-date':
       return 'Up to date'
     case 'error':
       return 'Check failed'
     case 'checking':
       return 'Checking'
-    case 'disabled':
-      return `v${state.currentVersion}`
     default:
-      return `v${state.currentVersion}`
+      return state.currentVersion ? `v${state.currentVersion}` : 'Unavailable'
   }
 }
 
 function updateBadgeVariant(
   state: AppUpdateSnapshot
 ): 'default' | 'secondary' | 'warning' | 'destructive' {
-  if (state.status === 'downloaded') return 'default'
-  if (state.status === 'available' || state.status === 'downloading') return 'warning'
+  if (state.status === 'available') return 'warning'
   if (state.status === 'error') return 'destructive'
   return 'secondary'
 }

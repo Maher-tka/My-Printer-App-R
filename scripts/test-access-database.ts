@@ -77,6 +77,18 @@ const rpcAction = async (
   ])
 try {
   await db.exec('set role anon')
+  assert.equal(
+    (
+      await db.query<{ version: string }>(
+        'select version, published_at from public.printer_app_r_release'
+      )
+    ).rows[0].version,
+    '0.3.6'
+  )
+  await assert.rejects(
+    () => db.exec("update public.printer_app_r_release set version = '99.0.0'"),
+    /permission denied/
+  )
   await assert.rejects(
     () => db.query('select public.printer_access_snapshot()'),
     /permission denied/
@@ -96,6 +108,11 @@ try {
   )
 
   await asUser(alice)
+  assert.equal((await db.query('select version from public.printer_app_r_release')).rows.length, 1)
+  await assert.rejects(
+    () => db.exec('delete from public.printer_app_r_release'),
+    /permission denied/
+  )
   const result = await db.query<{ printer_access_snapshot: { is_admin: boolean; grant: unknown } }>(
     'select public.printer_access_snapshot()'
   )

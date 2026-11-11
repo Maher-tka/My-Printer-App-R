@@ -2,6 +2,16 @@ import type { PrinterTool } from '@/types/tools'
 
 export const printerTools: PrinterTool[] = [
   {
+    id: 'montage',
+    route: 'montage',
+    title: 'Montage',
+    shortTitle: 'Montage',
+    description: 'Arrange mixed artwork on sheets',
+    status: 'active',
+    accent: 'blue',
+    requiredFeature: 'paid-tools'
+  },
+  {
     id: 'pdf-tools',
     route: 'pdf-tools',
     title: 'PDF Tools',

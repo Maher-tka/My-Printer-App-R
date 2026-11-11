@@ -1,4 +1,5 @@
 import type { NumberArtwork } from '../types'
+import type { PDFDocumentProxy } from '../../booklet-montage/lib/pdfWorker'
 
 const MAX_FILE_BYTES = 30 * 1024 * 1024
 const MAX_IMAGE_PIXELS = 40_000_000
@@ -16,7 +17,11 @@ function encodeBytes(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-export async function loadNumberArtwork(file: File, pageNumber = 1): Promise<NumberArtwork> {
+export async function loadNumberArtwork(
+  file: File,
+  pageNumber = 1,
+  previewMaxSize = 1200
+): Promise<NumberArtwork> {
   if (!file.size) throw new Error('This file is empty. Choose a PDF, PNG, or JPG design.')
   if (file.size > MAX_FILE_BYTES) throw new Error('Choose a design smaller than 30 MB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -39,7 +44,7 @@ export async function loadNumberArtwork(file: File, pageNumber = 1): Promise<Num
     heightMm: 0,
     previewDataUrl: ''
   }
-  if (kind === 'pdf') return changeNumberArtworkPage(artwork, pageNumber)
+  if (kind === 'pdf') return changeNumberArtworkPage(artwork, pageNumber, previewMaxSize)
   const url = URL.createObjectURL(new Blob([bytes], { type: 'image/' + kind }))
   try {
     const image = new Image()
@@ -65,7 +70,7 @@ export async function loadNumberArtwork(file: File, pageNumber = 1): Promise<Num
       }
     }
     const canvas = document.createElement('canvas')
-    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight))
+    const scale = Math.min(1, previewMaxSize / Math.max(image.naturalWidth, image.naturalHeight))
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
     const context = canvas.getContext('2d')
@@ -89,7 +94,8 @@ export async function loadNumberArtwork(file: File, pageNumber = 1): Promise<Num
 
 export async function changeNumberArtworkPage(
   artwork: NumberArtwork,
-  pageNumber: number
+  pageNumber: number,
+  previewMaxSize = 1200
 ): Promise<NumberArtwork> {
   if (artwork.kind !== 'pdf') return artwork
   if (!Number.isInteger(pageNumber) || pageNumber < 1)
@@ -99,31 +105,41 @@ export async function changeNumberArtworkPage(
   const pdf = await loadPdfDocument(artworkBytes(artwork.bytesBase64))
   try {
     if (pageNumber > pdf.numPages) throw new Error(`This PDF has ${pdf.numPages} pages.`)
-    const page = await pdf.getPage(pageNumber)
-    const actual = page.getViewport({ scale: 1 })
-    const scale = Math.min(2, 1200 / Math.max(actual.width, actual.height))
-    const viewport = page.getViewport({ scale })
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.ceil(viewport.width))
-    canvas.height = Math.max(1, Math.ceil(viewport.height))
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Could not prepare the PDF preview.')
-    try {
-      await page.render({ canvas, canvasContext: context, viewport }).promise
-      return {
-        ...artwork,
-        pageNumber,
-        pageCount: pdf.numPages,
-        widthMm: (actual.width * 25.4) / 72,
-        heightMm: (actual.height * 25.4) / 72,
-        previewDataUrl: canvas.toDataURL('image/png')
-      }
-    } finally {
-      canvas.width = canvas.height = 0
-    }
+    return { ...artwork, ...(await renderPdfArtworkPage(pdf, pageNumber, previewMaxSize)) }
   } catch (error) {
     throw normalizePdfError(error)
   } finally {
     await destroyPdfDocument(pdf)
+  }
+}
+
+export async function renderPdfArtworkPage(
+  pdf: PDFDocumentProxy,
+  pageNumber: number,
+  previewMaxSize: number
+): Promise<
+  Pick<NumberArtwork, 'pageNumber' | 'pageCount' | 'widthMm' | 'heightMm' | 'previewDataUrl'>
+> {
+  const page = await pdf.getPage(pageNumber)
+  const actual = page.getViewport({ scale: 1 })
+  const scale = Math.min(2, previewMaxSize / Math.max(actual.width, actual.height))
+  const viewport = page.getViewport({ scale })
+  const canvas = document.createElement('canvas')
+  try {
+    canvas.width = Math.max(1, Math.ceil(viewport.width))
+    canvas.height = Math.max(1, Math.ceil(viewport.height))
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Could not prepare the PDF preview.')
+    await page.render({ canvas, canvasContext: context, viewport }).promise
+    return {
+      pageNumber,
+      pageCount: pdf.numPages,
+      widthMm: (actual.width * 25.4) / 72,
+      heightMm: (actual.height * 25.4) / 72,
+      previewDataUrl: canvas.toDataURL('image/png')
+    }
+  } finally {
+    canvas.width = canvas.height = 0
+    page.cleanup()
   }
 }

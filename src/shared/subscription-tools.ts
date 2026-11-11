@@ -12,12 +12,20 @@ export const SUBSCRIPTION_TOOLS = [
 
 export type SubscriptionToolId = (typeof SUBSCRIPTION_TOOLS)[number]['id']
 
+export function getSubscriptionToolId(toolId: string): SubscriptionToolId | undefined {
+  // Both montage workspaces use the existing montage entitlement.
+  return toolId === 'montage'
+    ? 'card-montage'
+    : SUBSCRIPTION_TOOLS.find((tool) => tool.id === toolId)?.id
+}
+
 export function canUseSubscriptionTool(license: LicenseSnapshot | null, toolId: string): boolean {
   if (!license?.canUsePaidTools) return false
+  const entitlement = getSubscriptionToolId(toolId)
   // Offline licenses and explicitly unlocked development builds retain their existing behavior.
   return license.allowedTools === undefined
     ? license.storageMode !== 'supabase'
-    : license.allowedTools.includes(toolId as SubscriptionToolId)
+    : entitlement !== undefined && license.allowedTools.includes(entitlement)
 }
 
 export function productionAccessError(

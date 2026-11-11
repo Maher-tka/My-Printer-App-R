@@ -10,7 +10,7 @@ import type {
   AccessAdminSnapshot
 } from '../shared/account-types.js'
 import type { SubscriptionPlanRecord } from '../shared/account-types.js'
-import { SUBSCRIPTION_TOOLS } from '../shared/subscription-tools.js'
+import { getSubscriptionToolId } from '../shared/subscription-tools.js'
 import type { LicenseActivationResult, LicenseSnapshot } from '../shared/licensing-types.js'
 import type { PrintPdfFileRequest, PrintPdfRequest, PrintPdfResult } from '../shared/print-types.js'
 import type { UnsavedChangesRequest, UnsavedChangesResult } from '../shared/project-types.js'
@@ -104,7 +104,7 @@ contextBridge.exposeInMainWorld('printerApp', {
     remove: (id: string) => ipcRenderer.invoke('printers:remove', id)
   },
   setActiveTool: (route: string): void => {
-    activeToolId = SUBSCRIPTION_TOOLS.find((tool) => tool.id === route)?.id
+    activeToolId = getSubscriptionToolId(route) ? route : undefined
   },
   platform: process.platform,
   pdf: {
@@ -161,7 +161,7 @@ contextBridge.exposeInMainWorld('printerApp', {
   updates: {
     getState: (): Promise<AppUpdateSnapshot> => ipcRenderer.invoke('updates:get-state'),
     check: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:check'),
-    install: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:install'),
+    openRelease: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:open-release'),
     onStateChanged: (callback: (state: AppUpdateSnapshot) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, state: AppUpdateSnapshot): void =>
         callback(state)

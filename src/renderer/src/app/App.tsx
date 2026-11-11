@@ -28,6 +28,8 @@ import { AutosaveRecoveryBanner } from '@/projects/AutosaveRecoveryBanner'
 import { writeProjectRecovery } from '@/projects/recoverySave'
 import type { SequentialProject } from '@/tools/sequential-number/types'
 import { DEFAULT_CARD_SETTINGS, type CardMontageDraft } from '@/tools/card-montage/types'
+import type { MontageDraft } from '@/tools/montage/artwork'
+import { DEFAULT_MONTAGE_SETTINGS } from '@/tools/montage/layout'
 import type { AppRoute, PageMeta } from '@/types/navigation'
 import type {
   ActiveProjectSession,
@@ -37,6 +39,9 @@ import type {
 import type { UnsavedChangesAction } from '../../../shared/project-types'
 import type { AutosaveEntry } from '../../../shared/release-types'
 
+const MontagePage = lazy(async () => ({
+  default: (await import('@/tools/montage/MontagePage')).MontagePage
+}))
 const SequentialNumberPage = lazy(async () => ({
   default: (await import('@/tools/sequential-number/SequentialNumberPage')).SequentialNumberPage
 }))
@@ -81,6 +86,7 @@ const HardcoverCoverPage = lazy(async () => ({
 }))
 
 const pageMeta: Record<AppRoute, PageMeta> = {
+  montage: { title: 'Montage', subtitle: 'Arrange mixed artwork on sheets' },
   'pdf-tools': { title: 'PDF Tools', subtitle: '' },
   'card-montage': {
     title: 'Card Montage',
@@ -134,6 +140,7 @@ const pageMeta: Record<AppRoute, PageMeta> = {
 
 const appRoutes = new Set<AppRoute>([
   'pdf-tools',
+  'montage',
   'dashboard',
   'card-montage',
   'booklet-montage',
@@ -213,6 +220,10 @@ export function App(): JSX.Element {
   const { t } = useLanguage()
 
   const [activeRoute, setActiveRoute] = useState<AppRoute>(() => getRouteFromHash())
+  const [montageDraft, setMontageDraft] = useState<MontageDraft>(() => ({
+    items: [],
+    settings: { ...DEFAULT_MONTAGE_SETTINGS }
+  }))
   const [cardDraft, setCardDraft] = useState<CardMontageDraft>(() => ({
     artwork: null,
     back: null,
@@ -817,6 +828,17 @@ export function App(): JSX.Element {
             onOpenProject={openProject}
             onImportBookletPdf={importBookletPdf}
             onOpenImageFile={() => void openImageFile()}
+          />
+        </Suspense>
+      )}
+      {activeRoute === 'montage' && !showToolAccessOverlay && (
+        <Suspense fallback={<ToolLoadingFallback label={t('Loading Montage…')} />}>
+          <MontagePage
+            droppedFileImport={toolFileImport?.route === 'montage' ? toolFileImport : null}
+            onDroppedFileImportConsumed={consumeToolFileImport}
+            draft={montageDraft}
+            onDraftChange={setMontageDraft}
+            onNavigate={navigate}
           />
         </Suspense>
       )}

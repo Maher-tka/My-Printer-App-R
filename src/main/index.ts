@@ -336,7 +336,7 @@ app
       await assertOnlineProductionAccess('paid-tools', 'pdf-tools')
       return convertOfficePdf(request)
     })
-    registerAppUpdaterHandlers(true)
+    registerAppUpdaterHandlers(!fullBuild)
     registerLicenseHandlers()
     registerProjectHandlers(!fullBuild)
     if (fullBuild) {

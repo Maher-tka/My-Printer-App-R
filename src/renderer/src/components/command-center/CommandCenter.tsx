@@ -11,6 +11,7 @@ import {
   Hash,
   Home,
   KeyRound,
+  LayoutGrid,
   Search,
   Settings,
   Shapes,
@@ -51,6 +52,14 @@ interface CommandItem {
 }
 
 const commands: CommandItem[] = [
+  {
+    id: 'montage',
+    label: 'Montage',
+    description: 'Arrange mixed artwork on sheets',
+    keywords: 'pdf png jpeg image a4 a3 custom sheets gap spacing cut contour cards',
+    icon: LayoutGrid,
+    route: 'montage'
+  },
   {
     id: 'card-montage',
     label: 'Card Montage',

@@ -135,6 +135,16 @@ function getClient(): SupabaseClient {
   return client
 }
 
+export async function readAppRRelease(): Promise<{ version: unknown; published_at: unknown }> {
+  const { data, error } = await getClient()
+    .from('printer_app_r_release')
+    .select('version,published_at')
+    .abortSignal(AbortSignal.timeout(12_000))
+    .single()
+  if (error) throw new Error(`The App-R release feed could not be read (${error.code}).`)
+  return data
+}
+
 function signedOut(error?: string): AccountSnapshot {
   return {
     status: 'signed-out',

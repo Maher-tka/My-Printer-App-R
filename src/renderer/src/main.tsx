@@ -1,7 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { App } from './app/App'
-import { StartupUpdateGate } from './updates/StartupUpdateGate'
 import { initializeTheme } from '@/appearance/theme'
 import { initializeLanguage } from '@/i18n/language'
 import { initializeRustLayout } from '@/rust-layout/engine'
@@ -124,9 +123,7 @@ void initializeRustLayout(window.printerApp?.readRustLayout).then(() =>
   root.render(
     <React.StrictMode>
       <RendererErrorBoundary>
-        <StartupUpdateGate>
-          <App />
-        </StartupUpdateGate>
+        <App />
       </RendererErrorBoundary>
     </React.StrictMode>
   )

@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Hash,
+  LayoutGrid,
   Layers3,
   PenLine,
   RefreshCw,
@@ -74,6 +75,7 @@ const productionActions = [
   }
 ]
 const toolIcons = {
+  montage: LayoutGrid,
   'pdf-tools': FileText,
   'card-montage': CreditCard,
   'booklet-montage': BookOpen,
