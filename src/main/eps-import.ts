@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PDFDocument } from 'pdf-lib'
+import { assertStickerVectorImportRequest as assertAiRequest } from '../shared/sticker-vector-import.js'
 import {
   assertEpsImportRequest,
   getEpsDimensions,
@@ -16,7 +17,7 @@ let pending = false
 
 export function createEpsImportScript(epsPath: string, pdfPath: string): string {
   return `(function(){
- var previous=app.userInteractionLevel,doc=null;
+ var previous=app.userInteractionLevel,prior=app.documents&&app.documents.length?app.activeDocument:null,doc=null;
  try {
   app.userInteractionLevel=UserInteractionLevel.DONTDISPLAYALERTS;
   doc=app.open(new File(${JSON.stringify(epsPath)}));
@@ -32,13 +33,20 @@ export function createEpsImportScript(epsPath: string, pdfPath: string): string 
    if(!doc.placedItems[i].file.exists)throw new Error('The EPS has a missing linked image. Embed images before importing.');
   }
   var options=new PDFSaveOptions();options.preserveEditability=false;
+  if(typeof DownsampleMethod!=='undefined'){
+    options.colorDownsamplingMethod=DownsampleMethod.NODOWNSAMPLE;
+    options.grayscaleDownsamplingMethod=DownsampleMethod.NODOWNSAMPLE;
+    options.monochromeDownsamplingMethod=DownsampleMethod.NODOWNSAMPLE;
+  }
   options.compatibility=PDFCompatibility.ACROBAT7;options.generateThumbnails=false;
   options.viewAfterSaving=false;options.artboardRange='';
   doc.saveAs(new File(${JSON.stringify(pdfPath)}),options);
   return '['+sizes.join(',')+']';
  }finally{
-  if(doc){try{doc.close(SaveOptions.DONOTSAVECHANGES);}finally{app.userInteractionLevel=previous;}}
-  else app.userInteractionLevel=previous;
+  try{if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);}finally{
+    if(prior)try{prior.activate();}catch(ignore){}
+    app.userInteractionLevel=previous;
+  }
  }
 })()`
 }
@@ -71,23 +79,32 @@ export async function importEpsArtwork(
   request: unknown,
   tempRoot: string
 ): Promise<EpsImportResult> {
+  return importIllustratorArtwork(request, tempRoot, 'eps')
+}
+
+export async function importIllustratorArtwork(
+  request: unknown,
+  tempRoot: string,
+  format: 'eps' | 'ai'
+): Promise<EpsImportResult> {
   let folder: string | undefined
   let ownsOperation = false
   try {
-    assertEpsImportRequest(request)
+    if (format === 'ai') assertAiRequest(request)
+    else assertEpsImportRequest(request)
     if (process.platform !== 'win32')
       throw new Error(
         'EPS import requires Windows and Adobe Illustrator. Export the EPS as PDF to import it on this computer.'
       )
-    if (pending) throw new Error('An EPS import is already running. Wait for it to finish.')
+    if (pending) throw new Error('An Illustrator import is already running. Wait for it to finish.')
     pending = true
     ownsOperation = true
-    folder = await mkdtemp(join(tempRoot, 'my-printer-eps-'))
-    const epsPath = join(folder, 'artwork.eps')
+    folder = await mkdtemp(join(tempRoot, 'my-printer-' + format + '-'))
+    const epsPath = join(folder, 'artwork.' + format)
     const pdfPath = join(folder, 'artwork.pdf')
     const scriptPath = join(folder, 'convert.jsx')
     await writeFile(epsPath, request.bytes)
-    getEpsDimensions(request.bytes)
+    if (format === 'eps') getEpsDimensions(request.bytes)
     await writeFile(scriptPath, createEpsImportScript(epsPath, pdfPath), 'utf8')
     const literal = scriptPath.replace(/'/g, "''")
     const ps = `$ErrorActionPreference='Stop';$illustrator=New-Object -ComObject Illustrator.Application;$result=$illustrator.DoJavaScriptFile('${literal}');Write-Output $result`
@@ -102,8 +119,8 @@ export async function importEpsArtwork(
       { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }
     )
     const size = (await stat(pdfPath)).size
-    if (!size || size > MAX_EPS_BYTES)
-      throw new Error('The converted EPS is empty or larger than 30 MB.')
+    if (!size || size > (format === 'ai' ? 65 * 1024 * 1024 : MAX_EPS_BYTES))
+      throw new Error('The converted PDF is empty or exceeds the import limit.')
     const bytes = await readFile(pdfPath)
     const pdf = await PDFDocument.load(bytes)
     // Each native artboard must become its own PDF page, in the original order.
@@ -111,13 +128,26 @@ export async function importEpsArtwork(
     validateConvertedEpsPdf(pdf, JSON.parse(stdout.trim()))
     return { ok: true, bytesBase64: bytes.toString('base64') }
   } catch (error) {
-    console.error('[eps-import]', error)
+    console.error('[' + format + '-import]', error)
     return {
       ok: false,
-      error: EPS_CONVERSION_ERROR
+      error:
+        format === 'ai'
+          ? 'Could not convert the AI file. Check Illustrator, linked images and fonts, or save a PDF-compatible AI.'
+          : EPS_CONVERSION_ERROR
     }
   } finally {
-    if (folder) await rm(folder, { recursive: true, force: true }).catch(() => undefined)
+    if (folder) {
+      // Illustrator can retain a directory handle on Windows even after it
+      // closes the artwork. Remove the private files before the directory.
+      const temp = folder
+      await Promise.allSettled(
+        ['artwork.' + format, 'artwork.pdf', 'convert.jsx'].map((file) =>
+          rm(join(temp, file), { force: true })
+        )
+      )
+      await rm(temp, { recursive: true, force: true, maxRetries: 2 }).catch(() => undefined)
+    }
     if (ownsOperation) pending = false
   }
 }

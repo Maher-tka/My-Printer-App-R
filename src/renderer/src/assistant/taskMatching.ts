@@ -38,7 +38,7 @@ export const productionTasks: TaskSuggestion[] = [
     title: 'Print and cut artwork',
     description: 'Lay out stickers, labels, and artwork with cutter outlines.',
     keywords:
-      'sticker stickers label labels decal decals cut cutter cutting plotter nesting artwork autocollant autocollants etiquette etiquettes decoupe ملصق ملصقات قص',
+      'sticker stickers label labels decal decals cut cutter cutting plotter nesting artwork autocollant autocollants etiquette etiquettes decoupe ملصق ملصقات وملصقات لاصقة قص',
     steps: [
       'Import artwork or create a sticker.',
       'Set finished size, cutlines, and sheet layout.',
@@ -62,12 +62,44 @@ export const productionTasks: TaskSuggestion[] = [
     title: 'Number tickets or invoices',
     description: 'Generate sequential numbers with cut-and-stack ordering.',
     keywords:
-      'ticket tickets invoice invoices numbering numbered sequential serial raffle coupon coupons receipt receipts facture factures numerotation billet billets ترقيم تذاكر فواتير',
+      'ticket tickets invoice invoices numbering numbered sequential serial raffle coupon coupons receipt receipts facture factures numerotation billet billets ترقيم تذاكر فواتير تذكرة سحب',
     steps: [
       'Import the ticket or form design.',
       'Set the number range and position.',
       'Check cut-stack order and backs before exporting.'
     ]
+  },
+  {
+    route: 'montage',
+    title: 'Arrange artwork on sheets',
+    description: 'Combine different designs on a sheet.',
+    keywords:
+      'montage sheets mixed artwork placement arrange planche feuille visuels تجميع ورقة أوراق تصاميم',
+    steps: [
+      'Choose the sheet size and margins.',
+      'Add artwork and set the number of copies.',
+      'Check the arrangement and export the PDF.'
+    ]
+  },
+  {
+    route: 'roller-montage',
+    title: 'Arrange artwork on a roll',
+    description: 'Place designs on a roll and trim the unused length.',
+    keywords:
+      'roll rolls roller wide format banner rouleau bâche bobine mimaki rasterlink لفة رول لافتة',
+    steps: [
+      'Set the roll width.',
+      'Import artwork and arrange the copies.',
+      'Check the used length before exporting.'
+    ]
+  },
+  {
+    route: 'pdf-tools',
+    title: 'Work with PDF files',
+    description: 'Merge, split, compress, edit or convert files.',
+    keywords:
+      'pdf merge split compress edit convert office fusionner diviser compresser modifier convertir دمج تقسيم ضغط تعديل تحويل',
+    steps: ['Choose a PDF tool.', 'Add your files and review the settings.', 'Save the result.']
   },
   {
     route: 'jobs',

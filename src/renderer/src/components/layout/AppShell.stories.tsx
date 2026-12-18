@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { workspaces } from '@/lib/workspaces'
+import { CommandCenter } from '@/components/command-center/CommandCenter'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import type { AppRoute } from '@/types/navigation'
@@ -36,6 +38,7 @@ function ShellPreview({
   busy?: boolean
 }): JSX.Element {
   const [route, setRoute] = useState<AppRoute>('dashboard')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [dropStatus, setDropStatus] = useState('')
 
   return (
@@ -56,13 +59,28 @@ function ShellPreview({
       />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
-          pageMeta={{ title: 'Production Dashboard', subtitle: 'Printer shop automation hub' }}
+          pageMeta={{
+            title: workspaces.find((tool) => tool.route === route)?.label ?? route,
+            subtitle: ''
+          }}
+          isDashboard={route === 'dashboard'}
           activeRoute={route}
           onNavigate={setRoute}
           isDeveloperMode
           onSignOut={() => undefined}
-          onOpenCommandCenter={() => undefined}
+          onOpenCommandCenter={() => setSearchOpen(true)}
+          onImportArtwork={
+            route === 'montage' || route === 'roller-montage' ? () => undefined : null
+          }
+        />
+        <CommandCenter
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          activeRoute={route}
+          onNavigate={setRoute}
+          onOpenProject={() => undefined}
           onOpenImageFile={() => undefined}
+          onOpenJob={() => undefined}
         />
         <main className="app-canvas flex-1 overflow-auto p-7">
           {fileDrops && (

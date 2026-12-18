@@ -19,9 +19,31 @@ export const montageMessages = {
   },
   'Importing artwork…': { fr: 'Importation des visuels…', ar: 'جارٍ استيراد التصاميم…' },
   'Add artwork': { fr: 'Ajouter des visuels', ar: 'أضف تصاميم' },
-  'Import every PDF page as artwork': {
-    fr: 'Importer chaque page PDF comme un visuel',
-    ar: 'استورد كل صفحة PDF كتصميم'
+  'Import artwork into Montage': {
+    fr: 'Importer des visuels dans Montage',
+    ar: 'استورد تصاميم إلى المونتاج'
+  },
+  'All pages': { fr: 'Toutes les pages', ar: 'كل الصفحات' },
+  'First page': { fr: 'Première page', ar: 'الصفحة الأولى' },
+  'Separate ranges with semicolons or commas.': {
+    fr: 'Séparez les plages par des points-virgules ou des virgules.',
+    ar: 'افصل نطاقات الصفحات بفواصل منقوطة أو فواصل.'
+  },
+  'Enter a PDF page range, for example 1-8;11-18.': {
+    fr: 'Saisissez une plage de pages PDF, par exemple 1-8;11-18.',
+    ar: 'أدخل نطاق صفحات PDF، مثل 1-8;11-18.'
+  },
+  'These PDFs exceed the current memory limit. Import fewer or smaller files.': {
+    fr: 'Ces PDF dépassent la limite de mémoire actuelle. Importez moins de fichiers ou des fichiers plus petits.',
+    ar: 'تتجاوز هذه الملفات حد الذاكرة الحالي. استورد ملفات أقل عددًا أو أصغر حجمًا.'
+  },
+  'Fit to sheet if needed': {
+    fr: 'Adapter à la feuille si nécessaire',
+    ar: 'لائم الورقة عند الحاجة'
+  },
+  'Oversized artwork was scaled proportionally to fit the sheet.': {
+    fr: 'Les visuels trop grands ont été réduits proportionnellement pour tenir sur la feuille.',
+    ar: 'صُغّرت التصاميم الكبيرة مع الحفاظ على نسبها لتلائم الورقة.'
   },
   'Select artwork': { fr: 'Sélectionner un visuel', ar: 'اختر تصميمًا' },
   'Original size': { fr: 'Taille d’origine', ar: 'المقاس الأصلي' },

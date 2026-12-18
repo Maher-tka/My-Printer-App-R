@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { open, rename, rm } from 'node:fs/promises'
+import { constants, copyFile, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { stageFileIfAvailable } from './rust-file-storage.js'
 
@@ -15,7 +15,12 @@ export function exportBuffer(bytes: ExportBytes): Buffer {
   if (!(bytes instanceof Uint8Array) && !(bytes instanceof ArrayBuffer) && !Array.isArray(bytes)) {
     throw new Error('The export did not produce valid file data. Please try exporting again.')
   }
-  const buffer = bytes instanceof ArrayBuffer ? Buffer.from(bytes) : Buffer.from(bytes)
+  // IPC already gave the main process its own copy. Preserve subarray bounds.
+  const view = Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes
+  const buffer =
+    view instanceof ArrayBuffer
+      ? Buffer.from(view)
+      : Buffer.from(view.buffer, view.byteOffset, view.byteLength)
   if (!buffer.length) throw new Error('The export is empty. No file was saved.')
   return buffer
 }
@@ -59,7 +64,14 @@ export function planOutputFiles(folderPath: string, files: OutputFileRequest[]) 
 
 /** A failed write must never truncate an existing customer's export. */
 export function writeExportFile(filePath: string, bytes: ExportBytes): Promise<void> {
-  const buffer = exportBuffer(bytes)
+  return queueExport(filePath, exportBuffer(bytes))
+}
+
+export function copyExportFile(filePath: string, sourcePath: string): Promise<void> {
+  return queueExport(filePath, sourcePath)
+}
+
+function queueExport(filePath: string, source: Buffer | string): Promise<void> {
   const key = process.platform === 'win32' ? resolve(filePath).toLowerCase() : resolve(filePath)
   const previous = writesByPath.get(key) ?? Promise.resolve()
   const write = previous
@@ -68,9 +80,11 @@ export function writeExportFile(filePath: string, bytes: ExportBytes): Promise<v
       const temporaryPath = join(dirname(filePath), `.export.${randomUUID()}.tmp`)
       let file: Awaited<ReturnType<typeof open>> | undefined
       try {
-        if (!(await stageFileIfAvailable(temporaryPath, buffer))) {
+        if (typeof source === 'string') {
+          await copyFile(source, temporaryPath, constants.COPYFILE_EXCL)
+        } else if (!(await stageFileIfAvailable(temporaryPath, source))) {
           file = await open(temporaryPath, 'wx')
-          await file.writeFile(buffer)
+          await file.writeFile(source)
           await file.sync()
           await file.close()
           file = undefined

@@ -44,11 +44,10 @@ declare global {
     extensions: string[]
   }
 
-  interface PrinterAppSaveFileRequest {
+  type PrinterAppSaveFileRequest = {
     suggestedName: string
-    bytes: Uint8Array
     filters: PrinterAppFileFilter[]
-  }
+  } & ({ bytes: Uint8Array } | { archiveId: string })
 
   interface PrinterAppWriteFileRequest {
     fileName: string
@@ -122,6 +121,7 @@ declare global {
         ) => Promise<{ status: string; warning?: string }>
       }
       pdf: {
+        archive?: import('../../shared/pdf-files').PdfArchiveBridge
         encodeGenerated?: (
           request: import('../../shared/pdf-files').GeneratedPdfEncodeRequest
         ) => Promise<Uint8Array | null>
@@ -134,7 +134,8 @@ declare global {
           kind: import('../../shared/pdf-files').PdfPickerKind
         ) => Promise<import('../../shared/pdf-files').PdfSelectedFilesResult>
         readSelectedFile: (
-          id: string
+          id: string,
+          chunked?: boolean
         ) => Promise<import('../../shared/pdf-files').PdfReadFileResult>
         officeCapabilities: () => Promise<import('../../shared/pdf-office').OfficePdfCapabilities>
         convertOffice: (
@@ -210,6 +211,9 @@ declare global {
         importStickerVectors: (
           request: import('../../shared/sticker-vector-import').StickerVectorImportRequest
         ) => Promise<import('../../shared/sticker-vector-import').StickerVectorImportResult>
+        importAiArtboards: (
+          request: import('../../shared/eps-import').EpsImportRequest
+        ) => Promise<import('../../shared/eps-import').EpsImportResult>
         importEpsArtwork: (
           request: import('../../shared/eps-import').EpsImportRequest
         ) => Promise<import('../../shared/eps-import').EpsImportResult>

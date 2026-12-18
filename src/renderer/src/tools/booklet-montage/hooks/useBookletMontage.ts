@@ -120,8 +120,10 @@ export function useBookletMontage(initialProject?: PrinterProjectFile<BookletPro
   useEffect(() => {
     return () => {
       importAbortControllerRef.current?.abort()
+      importAbortControllerRef.current = null
       exportAbortControllerRef.current?.abort()
       releasePageThumbnails(pagesRef.current)
+      void clearPagePreviewCache()
     }
   }, [])
 
@@ -213,8 +215,12 @@ export function useBookletMontage(initialProject?: PrinterProjectFile<BookletPro
             signal: abortController.signal
           })
 
-          if (importAbortControllerRef.current !== abortController) {
+          if (
+            importAbortControllerRef.current !== abortController ||
+            abortController.signal.aborted
+          ) {
             releasePageThumbnails(result.pages)
+            assertNotCanceled(abortController.signal)
             return
           }
 
@@ -259,8 +265,12 @@ export function useBookletMontage(initialProject?: PrinterProjectFile<BookletPro
           signal: abortController.signal
         })
 
-        if (importAbortControllerRef.current !== abortController) {
+        if (
+          importAbortControllerRef.current !== abortController ||
+          abortController.signal.aborted
+        ) {
           releasePageThumbnails(result.pages)
+          assertNotCanceled(abortController.signal)
           return
         }
 
@@ -398,6 +408,7 @@ export function useBookletMontage(initialProject?: PrinterProjectFile<BookletPro
 
   const clearProject = useCallback((): void => {
     importAbortControllerRef.current?.abort()
+    importAbortControllerRef.current = null
     exportAbortControllerRef.current?.abort()
     setPages((current) => {
       releasePageThumbnails(current)
@@ -871,11 +882,13 @@ function createManualBlankPage(currentPages: BookletPage[]): BookletPage {
 }
 
 function getNextOriginalOrderIndex(pages: BookletPage[]): number {
-  const finiteIndexes = pages
-    .map((page) => page.originalOrderIndex)
-    .filter((index) => Number.isFinite(index) && index < Number.MAX_SAFE_INTEGER / 2)
-
-  return finiteIndexes.length > 0 ? Math.max(...finiteIndexes) + 1 : 0
+  let next = 0
+  for (const { originalOrderIndex } of pages) {
+    if (Number.isFinite(originalOrderIndex) && originalOrderIndex < Number.MAX_SAFE_INTEGER / 2) {
+      next = Math.max(next, originalOrderIndex + 1)
+    }
+  }
+  return next
 }
 
 async function blobToUint8Array(blob: Blob): Promise<Uint8Array> {

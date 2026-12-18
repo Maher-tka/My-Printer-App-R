@@ -1,4 +1,5 @@
 import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
+import { encodeBytes } from '../../../lib/base64'
 import {
   PDFDocument,
   PDFName,
@@ -142,9 +143,17 @@ export function getCardJpegPlacement(info: CardJpegInfo): {
 // Use the same ICC-tagged, lossless JPEG representation for preview and output.
 // A browser canvas conversion can brighten CMYK artwork and discard the profile.
 export async function createCardJpegPdf(bytes: Uint8Array): Promise<Uint8Array> {
+  return saveGeneratedPdf(await createCardJpegDocument(bytes))
+}
+
+// Callers embedding the artwork into another PDF can use its page directly.
+export async function createCardJpegDocument(bytes: Uint8Array): Promise<PDFDocument> {
   const info = readCardJpegInfo(bytes)
   const doc = await PDFDocument.create()
-  const image = await doc.embedJpg(new Uint8Array(bytes))
+  // pdf-lib reads the JPEG header from the start of the backing buffer.
+  const image = await doc.embedJpg(
+    bytes.byteOffset || bytes.length !== bytes.buffer.byteLength ? new Uint8Array(bytes) : bytes
+  )
   await image.embed()
   const stream = doc.context.lookup(image.ref, PDFStream)
   if (info.channels === 4 && !info.adobe) stream.dict.delete(PDFName.of('Decode'))
@@ -169,7 +178,7 @@ export async function createCardJpegPdf(bytes: Uint8Array): Promise<Uint8Array> 
     drawObject(key),
     popGraphicsState()
   )
-  return saveGeneratedPdf(doc)
+  return doc
 }
 
 export async function loadCardJpegArtwork(file: File, previewMaxSize = 1200): Promise<CardArtwork> {
@@ -177,12 +186,6 @@ export async function loadCardJpegArtwork(file: File, previewMaxSize = 1200): Pr
   const info = readCardJpegInfo(bytes)
   if (info.width * info.height > 40_000_000)
     throw new Error('This image is too large to preview. Resize it below 40 megapixels.')
-  const encode = (data: Uint8Array) => {
-    let binary = ''
-    for (let offset = 0; offset < data.length; offset += 8192)
-      binary += String.fromCharCode(...data.subarray(offset, offset + 8192))
-    return btoa(binary)
-  }
   const placement = getCardJpegPlacement(info)
   const { loadPdfDocument, destroyPdfDocument } =
     await import('../../booklet-montage/lib/pdfWorker')
@@ -201,7 +204,7 @@ export async function loadCardJpegArtwork(file: File, previewMaxSize = 1200): Pr
     return {
       name: file.name,
       kind: 'jpeg',
-      bytesBase64: encode(bytes),
+      bytesBase64: encodeBytes(bytes),
       pageNumber: 1,
       pageCount: 1,
       previewDataUrl: canvas.toDataURL('image/png'),

@@ -23,10 +23,23 @@ export function cardPdfBounds(page: PDFPage) {
 
 // PDF.js renders CropBox, so supply a temporary copy with the same bounds used
 // by export. The original PDF bytes are kept for vector output and projects.
-export async function cardPdfPreviewBytes(bytes: Uint8Array): Promise<Uint8Array> {
-  const pdf = await PDFDocument.load(bytes)
+export async function cardPdfPreviewBytes(
+  bytes: Uint8Array,
+  parsed?: PDFDocument
+): Promise<Uint8Array> {
+  const pdf = parsed ?? (await PDFDocument.load(bytes))
+  let changed = false
   for (const page of pdf.getPages()) {
     const bounds = cardPdfBounds(page)
+    const crop = page.getCropBox()
+    if (
+      crop.x === bounds.left &&
+      crop.y === bounds.bottom &&
+      crop.x + crop.width === bounds.right &&
+      crop.y + crop.height === bounds.top
+    )
+      continue
+    changed = true
     page.setCropBox(
       bounds.left,
       bounds.bottom,
@@ -34,5 +47,5 @@ export async function cardPdfPreviewBytes(bytes: Uint8Array): Promise<Uint8Array
       bounds.top - bounds.bottom
     )
   }
-  return pdf.save()
+  return changed ? pdf.save() : bytes
 }

@@ -96,7 +96,7 @@ export async function importImageFiles(
         heightMm: pixelsToMm(imageInfo.height)
       })
 
-      await yieldToUi()
+      await yieldToUi(0, signal)
     }
   } catch (error) {
     releasePageThumbnails(pages)

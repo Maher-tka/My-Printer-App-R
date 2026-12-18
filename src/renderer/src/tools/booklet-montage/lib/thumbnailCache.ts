@@ -109,6 +109,10 @@ export function getThumbnailCacheSize(): number {
   return thumbnailUrlByKey.size
 }
 
+export function getAvailableThumbnail(url?: string): string | undefined {
+  return url?.startsWith('blob:') && !thumbnailKeyByUrl.has(url) ? undefined : url
+}
+
 export function getPendingThumbnailCount(): number {
   return pendingThumbnailByKey.size
 }

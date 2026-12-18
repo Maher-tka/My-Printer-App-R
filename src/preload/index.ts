@@ -108,6 +108,8 @@ contextBridge.exposeInMainWorld('printerApp', {
   },
   platform: process.platform,
   pdf: {
+    archive: (request: import('../shared/pdf-files.js').PdfArchiveRequest): Promise<string> =>
+      ipcRenderer.invoke('pdf:archive', request),
     encodeGenerated: (
       request: import('../shared/pdf-files.js').GeneratedPdfEncodeRequest
     ): Promise<Uint8Array | null> => ipcRenderer.invoke('pdf:rust-encode-generated', request),
@@ -119,7 +121,8 @@ contextBridge.exposeInMainWorld('printerApp', {
     machineMemory: () => ipcRenderer.invoke('pdf:machine-memory'),
     selectFiles: (kind: import('../shared/pdf-files.js').PdfPickerKind) =>
       ipcRenderer.invoke('pdf:select-files', kind),
-    readSelectedFile: (id: string) => ipcRenderer.invoke('pdf:read-selected-file', id),
+    readSelectedFile: (id: string, chunked?: boolean) =>
+      ipcRenderer.invoke('pdf:read-selected-file', id, chunked),
     officeCapabilities: () => ipcRenderer.invoke('pdf:office-capabilities'),
     convertOffice: (request: import('../shared/pdf-office.js').OfficePdfRequest) =>
       ipcRenderer.invoke('pdf:office-convert', request)
@@ -172,7 +175,8 @@ contextBridge.exposeInMainWorld('printerApp', {
   },
   saveFile: async (request: {
     suggestedName: string
-    bytes: Uint8Array
+    bytes?: Uint8Array
+    archiveId?: string
     filters: Array<{ name: string; extensions: string[] }>
   }) => {
     await autosaveActiveProject()
@@ -222,6 +226,10 @@ contextBridge.exposeInMainWorld('printerApp', {
       request: import('../shared/sticker-vector-import.js').StickerVectorImportRequest
     ): Promise<import('../shared/sticker-vector-import.js').StickerVectorImportResult> =>
       ipcRenderer.invoke('runtime:import-sticker-vectors', request),
+    importAiArtboards: (
+      request: import('../shared/eps-import.js').EpsImportRequest
+    ): Promise<import('../shared/eps-import.js').EpsImportResult> =>
+      ipcRenderer.invoke('runtime:import-ai-artboards', request),
     importEpsArtwork: (
       request: import('../shared/eps-import.js').EpsImportRequest
     ): Promise<import('../shared/eps-import.js').EpsImportResult> =>

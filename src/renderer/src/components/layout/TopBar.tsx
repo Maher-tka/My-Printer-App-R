@@ -1,14 +1,6 @@
-import { ActionIcon } from '@/components/ui/action-button'
+import { ActionButton } from '@/components/ui/action-button'
 import { useLanguage } from '@/i18n/useLanguage'
-import {
-  BriefcaseBusiness,
-  ChevronDown,
-  ChevronRight,
-  History,
-  LogOut,
-  Search,
-  Settings
-} from 'lucide-react'
+import { BriefcaseBusiness, ChevronDown, History, LogOut, Search, Settings } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -23,7 +15,7 @@ interface TopBarProps {
   account?: AccountProfile | null
   onSignOut: () => void
   onOpenCommandCenter: () => void
-  onOpenImageFile: () => void
+  onImportArtwork: (() => void) | null
   activeRoute: AppRoute
   onNavigate: (route: AppRoute) => void
   isDashboard?: boolean
@@ -35,7 +27,7 @@ export function TopBar({
   account,
   onSignOut,
   onOpenCommandCenter,
-  onOpenImageFile,
+  onImportArtwork,
   activeRoute,
   onNavigate,
   isDashboard = false
@@ -65,42 +57,46 @@ export function TopBar({
   }, [accountMenuOpen])
   const accountLabel =
     account?.displayName ?? t(isDeveloperMode ? 'Developer mode' : 'Subscription access')
-  const accountInitials = getInitials(account?.displayName ?? 'SA')
+  const accountInitials = getInitials(accountLabel)
 
   return (
     <header
-      className={
-        isDashboard
-          ? 'dashboard-topbar relative z-10 flex shrink-0 items-center justify-between gap-3 px-4 lg:px-6'
-          : 'relative z-10 flex h-[var(--ui-header-height)] shrink-0 items-center justify-between gap-3 px-4 lg:px-6'
-      }
+      data-local-import={Boolean(onImportArtwork) || undefined}
+      className="workspace-topbar relative z-10 flex h-[var(--ui-header-height)] shrink-0 items-center justify-between gap-3 px-4 lg:px-6"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {!isDashboard && (
-              <span className="hidden text-xs text-muted-foreground md:inline">
-                {t('Workspace')}
-              </span>
-            )}
-            <ChevronRight
-              className={isDashboard ? 'hidden' : 'hidden size-3 text-muted-foreground/60 md:block'}
-              aria-hidden="true"
-            />
-            <h1
-              className={
-                isDashboard
-                  ? 'dashboard-brand-name'
-                  : 'truncate text-base font-semibold tracking-[-0.015em] text-foreground'
-              }
-            >
-              {isDashboard ? 'My Printer App-R' : t(pageMeta.title)}
-            </h1>
-          </div>
-        </div>
+      <div className="workspace-brand flex min-w-0 items-center gap-3">
+        <span dir="ltr" className="truncate text-lg font-semibold tracking-tight text-primary">
+          My Printer App-R
+        </span>
+        {isDashboard ? (
+          <h1 className="sr-only">{t('Dashboard')}</h1>
+        ) : (
+          <span
+            className="workspace-location min-w-0 truncate border-s border-[var(--ui-control-border)] ps-3 text-sm font-medium"
+            title={t(pageMeta.title)}
+          >
+            {t(pageMeta.title)}
+          </span>
+        )}
       </div>
-
-      <div className="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={onOpenCommandCenter}
+        className="workspace-search flex h-9 min-w-0 items-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-glass-edge)] bg-card/60 px-3 text-start text-[13px] text-muted-foreground transition-colors hover:bg-card"
+        aria-label={t('Quick open')}
+        title={t('Quick open (Ctrl+K)')}
+        aria-keyshortcuts="Control+k"
+      >
+        <Search className="size-4 shrink-0" aria-hidden="true" />
+        <span className="flex-1 truncate">{t('Search tools and jobs…')}</span>
+        <kbd
+          dir="ltr"
+          className="shrink-0 rounded-md border border-[var(--ui-border)] bg-[var(--ui-glass-control)] px-1.5 py-0.5 font-sans text-[11px] font-medium"
+        >
+          Ctrl K
+        </kbd>
+      </button>
+      <div className="flex shrink-0 items-center gap-1">
         {(
           [
             { route: 'jobs', label: 'Shop Jobs', icon: BriefcaseBusiness },
@@ -116,67 +112,36 @@ export function TopBar({
               (route === 'settings' &&
                 ['license', 'app-health', 'quality-lab'].includes(activeRoute))
                 ? 'selected'
-                : 'outline'
+                : 'ghost'
             }
             size="icon"
+            className={route === 'settings' ? '' : 'workspace-link'}
             aria-label={t(label)}
             aria-current={activeRoute === route ? 'page' : undefined}
             title={t(label)}
             onClick={() => onNavigate(route)}
           >
             <Icon className="size-4" aria-hidden="true" />
+            {route !== 'settings' && <span>{t(label)}</span>}
           </Button>
         ))}
-        <button
-          type="button"
-          onClick={onOpenCommandCenter}
-          className={
-            isDashboard
-              ? 'dashboard-header-icon'
-              : 'hidden h-9 w-60 items-center gap-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-card/70 px-3 text-left text-xs text-muted-foreground transition-colors hover:bg-card xl:flex'
-          }
-          aria-label={t('Quick open')}
-          title={t('Quick open (Ctrl+K)')}
-        >
-          <Search className="size-4" aria-hidden="true" />
-          <span className={isDashboard ? 'sr-only' : 'flex-1'}>{t('Find anything…')}</span>
-          <kbd
-            className={
-              isDashboard
-                ? 'sr-only'
-                : 'rounded border bg-background px-1.5 py-0.5 font-sans text-[9px] font-medium text-muted-foreground'
-            }
-          >
-            Ctrl K
-          </kbd>
-        </button>
-        <Button
-          variant="outline"
-          size="icon"
-          type="button"
-          onClick={onOpenCommandCenter}
-          aria-label={t('Quick open')}
-          title={t('Quick open (Ctrl+K)')}
-          className={isDashboard ? 'hidden' : 'xl:hidden'}
-        >
-          <Search className="size-4" />
-        </Button>
-        <ThemeToggle dashboard={isDashboard} />
-        <LanguageSwitcher dashboard={isDashboard} />
-        {!isDashboard && (
-          <Button
-            aria-label={t('Import artwork')}
-            title={t('Import artwork into Cutter Montage')}
+        <ThemeToggle />
+        <LanguageSwitcher dashboard />
+        {onImportArtwork && (
+          <ActionButton
+            action="import"
             variant="outline"
-            type="button"
-            onClick={onOpenImageFile}
-            className="rounded-lg px-3.5 text-xs"
+            title={t(
+              activeRoute === 'montage'
+                ? 'Import artwork into Montage'
+                : 'Import artwork into Roller Montage'
+            )}
+            onClick={onImportArtwork}
+            className="ms-1"
           >
-            <ActionIcon action="import" />
-            <span className="hidden sm:inline">{t('Import artwork')}</span>
-          </Button>
+            {t('Import artwork')}
+          </ActionButton>
         )}
-
         <div
           className="relative"
           ref={accountMenuRef}
@@ -187,11 +152,7 @@ export function TopBar({
         >
           <button
             type="button"
-            className={
-              isDashboard
-                ? 'dashboard-account-button'
-                : 'ml-1 flex h-10 items-center gap-2 rounded-lg border border-transparent px-1.5 text-sm font-medium transition hover:border-border hover:bg-accent/60'
-            }
+            className="ms-1 flex h-9 items-center gap-1 rounded-full px-1 transition-colors hover:bg-accent"
             ref={accountButtonRef}
             aria-expanded={accountMenuOpen}
             aria-controls={accountMenuOpen ? 'account-details' : undefined}
@@ -203,13 +164,7 @@ export function TopBar({
                 {accountInitials}
               </AvatarFallback>
             </Avatar>
-            <span className={isDashboard ? 'sr-only' : 'hidden max-w-36 truncate 2xl:inline'}>
-              {accountLabel}
-            </span>
-            <ChevronDown
-              className={isDashboard ? 'hidden' : 'size-3.5 text-muted-foreground'}
-              aria-hidden="true"
-            />
+            <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
           </button>
           {accountMenuOpen ? (
             <div

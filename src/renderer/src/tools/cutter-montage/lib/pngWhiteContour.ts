@@ -1,6 +1,6 @@
 import ClipperLib from 'clipper-lib'
-import { traceMask, type StickerMakerResult } from './stickerMaker'
-import { offsetCutContours } from './contourOffset'
+import { fitRoundCut, traceMask, type StickerMakerResult } from './stickerMaker'
+import { offsetStickerContours, scaleStickerContours, stickerContourPath } from './stickerContour'
 
 export interface PngWhiteContourSettings {
   widthMm: number
@@ -51,35 +51,47 @@ export function makePngWhiteContourGeometry(
     paddingMm < settings.borderMm
   )
     throw new Error('Invalid PNG contour dimensions.')
-  const paths = traceMask(mask, width, height, 128)
-    .filter((path) => ClipperLib.Clipper.Area(path) > 0)
-    .map((path) =>
-      path.map((p) => ({
-        X: Math.round(((p.X * settings.widthMm) / width) * 1000),
-        Y: Math.round(((p.Y * sourceHeightMm) / height) * 1000)
-      }))
-    )
+  const paths = traceMask(mask, width, height, 128).filter(
+    (path) => ClipperLib.Clipper.Area(path) > 0
+  )
   if (!paths.length) throw new Error('The PNG has no usable visible artwork.')
-  const totalW = settings.widthMm + paddingMm * 2
+  const { widthMm, borderMm, insetMm } = settings
+  const totalW = widthMm + paddingMm * 2
   const totalH = sourceHeightMm + paddingMm * 2
-  const offset = (mm: number) => {
-    const output = offsetCutContours(paths, mm * 1000, 20)
-    return output
-      .filter((path) => ClipperLib.Clipper.Area(path) > 0)
-      .map(
-        (path) =>
-          path
-            .map(
-              (p, i) =>
-                `${i ? 'L' : 'M'} ${((p.X / 1000 + paddingMm) / totalW).toFixed(7)} ${((p.Y / 1000 + paddingMm) / totalH).toFixed(7)}`
-            )
-            .join(' ') + ' Z'
-      )
-      .join(' ')
-  }
+  const scaled = scaleStickerContours(paths, widthMm / width, sourceHeightMm / height)
+  const offsetMm = borderMm - insetMm
+  // Keep the printed white bleed untouched. Only smooth the cut when both
+  // sides have room beyond the minimum 0.2 mm safety margin.
+  const clearance = Math.max(0, Math.min(offsetMm, insetMm) - 0.2)
+  const circle =
+    paths.length === 1
+      ? fitRoundCut(
+          paths[0],
+          width,
+          height,
+          sourceHeightMm,
+          { widthMm, offsetMm },
+          paddingMm,
+          clearance
+        )
+      : null
   return {
-    whitePath: offset(settings.borderMm),
-    cutPath: offset(settings.borderMm - settings.insetMm),
+    whitePath: stickerContourPath(
+      offsetStickerContours(scaled, borderMm),
+      totalW,
+      totalH,
+      paddingMm,
+      0
+    ),
+    cutPath:
+      circle ??
+      stickerContourPath(
+        offsetStickerContours(scaled, offsetMm),
+        totalW,
+        totalH,
+        paddingMm,
+        Math.min(0.25, clearance * 0.4)
+      ),
     regions: paths.length
   }
 }

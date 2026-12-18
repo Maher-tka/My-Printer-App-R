@@ -2,6 +2,18 @@
 
 Open **Cutter Montage → AI Sticker Maker**. Add JPG, PNG, or WebP images, select each design to set its own artwork width and copy count, choose the cut offset, and select **Process all**. Each item is processed independently. Review Original, Result, Mask, and Cut preview. In Mask view, use Erase or Restore to correct the alpha mask; Undo, Redo, and Reset AI are available before sending. Select **Send to Cutter** to arrange the requested copies on the production sheet. In Cutter Montage's Layout view, select a sticker on the left to change its copy count or finished width.
 
+## Smoother cutting
+
+Start with **Auto contour** and **Medium** smoothing. Round designs get a circular
+cut when the outline fits, including discs that touch the crop edges. On other
+designs, the cutter follows curves that meet smoothly, including where the path
+closes. Choose **High** for rough edges or **Low** to keep fine details. Check
+deep notches and narrow gaps in **Cut preview** before sending.
+
+Changing smoothing recalculates unsent contours from the mask. Stickers already
+sent to Cutter Montage keep their saved cut paths. Process the source again to
+replace an older cut path.
+
 ## Architecture
 
 - `components/AIStickerMaker.tsx` owns the processing queue and preview.

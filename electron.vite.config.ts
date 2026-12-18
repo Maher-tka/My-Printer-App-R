@@ -73,6 +73,9 @@ export default defineConfig(({ command, mode }) => {
       }
     },
     renderer: {
+      // Prebundle the PDF worker dependency so the first roll export does
+      // not trigger a Vite reload in the desktop development preview.
+      optimizeDeps: { include: ['pdf-lib/cjs/api/svgPath'] },
       resolve: {
         alias: {
           '@': resolve('src/renderer/src'),

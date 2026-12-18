@@ -1,20 +1,15 @@
 import { useLanguage } from '@/i18n/useLanguage'
 import {
   Activity,
-  BookOpenCheck,
-  CreditCard,
   BriefcaseBusiness,
   FileImage,
   FolderOpen,
-  Gauge,
   HeartPulse,
-  Hash,
   Home,
   KeyRound,
-  LayoutGrid,
   Search,
   Settings,
-  Shapes,
+  CornerDownLeft,
   X
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -25,6 +20,8 @@ import {
   productionTasks,
   searchScore
 } from '@/assistant/taskMatching'
+import { workspaces } from '@/lib/workspaces'
+import { translate } from '@/i18n/language'
 import { useJobStore } from '@/jobs/useJobStore'
 import { statusLabel } from '@/jobs/jobWorkflow'
 
@@ -52,30 +49,7 @@ interface CommandItem {
 }
 
 const commands: CommandItem[] = [
-  {
-    id: 'montage',
-    label: 'Montage',
-    description: 'Arrange mixed artwork on sheets',
-    keywords: 'pdf png jpeg image a4 a3 custom sheets gap spacing cut contour cards',
-    icon: LayoutGrid,
-    route: 'montage'
-  },
-  {
-    id: 'card-montage',
-    label: 'Card Montage',
-    description: 'Arrange business cards on A4 with zero or custom spacing',
-    keywords: 'business card cards carte visite montage imposition pdf image a4 8.8 5.6',
-    icon: CreditCard,
-    route: 'card-montage'
-  },
-  {
-    id: 'sequential-number',
-    label: 'Sequential Number',
-    description: 'Number tickets and invoices, ready to cut and stack',
-    keywords: 'ticket invoice facture numbering serial batch duplex stub raffle',
-    icon: Hash,
-    route: 'sequential-number'
-  },
+  ...workspaces,
   {
     id: 'dashboard',
     label: 'Dashboard',
@@ -86,43 +60,19 @@ const commands: CommandItem[] = [
   },
   {
     id: 'open-project',
-    label: 'Open Saved Project',
+    label: 'Open project',
     description: 'Choose a local .mpjob file',
-    keywords: 'recent job file browse load',
+    keywords: 'open saved project recent job file browse load mpjob myprinter json',
     icon: FolderOpen,
     action: 'open-project'
   },
   {
     id: 'open-image',
-    label: 'Open Image File',
+    label: 'Import artwork into Cutter Montage',
     description: 'Edit PNG, JPG, or SVG artwork in Cutter Montage',
-    keywords: 'image artwork png jpg jpeg svg cutter import',
+    keywords: 'open image file artwork png jpg jpeg svg cutter import',
     icon: FileImage,
     action: 'open-image'
-  },
-  {
-    id: 'booklet',
-    label: 'Booklet Montage',
-    description: 'Impose and prepare booklet sheets',
-    keywords: 'pdf imposition print',
-    icon: BookOpenCheck,
-    route: 'booklet-montage'
-  },
-  {
-    id: 'hardcover',
-    label: 'Hardcover Cover Sheet',
-    description: 'Build a production-ready cover sheet',
-    keywords: 'cover spine pdf board',
-    icon: Gauge,
-    route: 'hardcover-cover'
-  },
-  {
-    id: 'cutter',
-    label: 'Cutter Montage',
-    description: 'Prepare plotter and cut-sheet layouts',
-    keywords: 'cut plotter nesting pieces',
-    icon: Shapes,
-    route: 'cutter-montage'
   },
   {
     id: 'jobs',
@@ -185,7 +135,7 @@ export function CommandCenter({
   onOpenJob,
   isDeveloperMode = false
 }: CommandCenterProps): JSX.Element | null {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
 
   const [query, setQuery] = useState('')
   const { jobs } = useJobStore()
@@ -195,15 +145,21 @@ export function CommandCenter({
   const filteredCommands = useMemo(() => {
     const available = commands.filter((command) => !command.developerOnly || isDeveloperMode)
     if (!query.trim()) return available
+    const normalizedQuery = normalizeSearch(query)
     const rankedCommands = available
       .map((command) => {
         const task = productionTasks.find((item) => item.route === command.route)
-        const keywords = `${command.description} ${command.keywords} ${task?.keywords ?? ''}`
-        const normalizedQuery = normalizeSearch(query)
+        const label = translate(command.label, language)
+        const keywords = `${command.label} ${command.description} ${command.keywords} ${task?.keywords ?? ''}`
         const exact =
-          normalizedQuery.length > 0 &&
-          normalizeSearch(`${command.label} ${keywords}`).includes(normalizedQuery)
-        return { command, score: searchScore(query, command.label, keywords) + (exact ? 30 : 0) }
+          normalizedQuery &&
+          [label, command.label].some((name) => normalizeSearch(name) === normalizedQuery)
+        const partial =
+          normalizedQuery && normalizeSearch(label + ' ' + keywords).includes(normalizedQuery)
+        return {
+          command,
+          score: searchScore(query, label, keywords) + (exact ? 100 : partial ? 30 : 0)
+        }
       })
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score)
@@ -214,12 +170,14 @@ export function CommandCenter({
         id: `job-${job.id}`,
         jobId: job.id,
         label: job.jobTitle,
-        description: `${job.customerName || 'No customer'} · ${statusLabel(job.status)}${job.deadline ? ` · Due ${job.deadline}` : ''}`,
+        description: [job.customerName, translate(statusLabel(job.status), language), job.deadline]
+          .filter(Boolean)
+          .join(' · '),
         keywords: '',
         icon: BriefcaseBusiness
       }))
     return [...matchingJobs, ...rankedCommands.map(({ command }) => command)]
-  }, [isDeveloperMode, query, jobs])
+  }, [isDeveloperMode, query, jobs, language])
 
   useEffect(() => {
     if (!open) return
@@ -240,7 +198,7 @@ export function CommandCenter({
   useEffect(() => {
     if (!open) return
     dialogRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [open, selectedIndex])
+  }, [open, selectedIndex, query])
 
   const runCommand = (command: CommandItem): void => {
     onOpenChange(false)
@@ -254,7 +212,7 @@ export function CommandCenter({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-950/20 px-3 pt-[12vh]"
+      className="fixed inset-0 z-[var(--ui-z-command)] flex items-start justify-center bg-slate-950/20 px-3 pt-[12vh]"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onOpenChange(false)
@@ -293,7 +251,7 @@ export function CommandCenter({
           <input
             ref={inputRef}
             role="combobox"
-            aria-label="Search tools and customer jobs"
+            aria-label={t('Search tools and customer jobs')}
             aria-autocomplete="list"
             aria-expanded="true"
             aria-controls="command-results"
@@ -332,7 +290,7 @@ export function CommandCenter({
             type="button"
             onClick={() => onOpenChange(false)}
             className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Close Command Center"
+            aria-label={t('Close Command Center')}
           >
             <X className="size-4" />
           </button>
@@ -340,7 +298,7 @@ export function CommandCenter({
 
         <div
           id="command-results"
-          aria-label="Tools and customer jobs"
+          aria-label={t('Tools and customer jobs')}
           className="max-h-[55vh] overflow-y-auto p-2"
           role="listbox"
         >
@@ -356,9 +314,9 @@ export function CommandCenter({
                 type="button"
                 role="option"
                 aria-selected={isSelected}
-                onMouseEnter={() => setSelectedIndex(index)}
+                onMouseMove={() => setSelectedIndex(index)}
                 onClick={() => runCommand(command)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start ${
                   isSelected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
                 }`}
               >
@@ -369,7 +327,9 @@ export function CommandCenter({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-sm font-semibold">
-                    {command.label}
+                    <bdi className="truncate">
+                      {command.jobId ? command.label : t(command.label)}
+                    </bdi>
                     {command.jobId ? (
                       <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                         {t('Job')}
@@ -387,19 +347,23 @@ export function CommandCenter({
                     </span>
                   )}
                 </span>
-                <span className="text-xs font-medium text-muted-foreground">↵</span>
+                {isSelected && (
+                  <CornerDownLeft className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
               </button>
             )
           })}
           {filteredCommands.length === 0 ? (
             <div role="status" className="px-4 py-10 text-center text-sm text-muted-foreground">
-              No match for “{query}”. Try a product name, customer name, or phone number.
+              {t('No results. Try a tool, customer name or phone number.')}
             </div>
           ) : null}
         </div>
         <div className="flex items-center justify-between border-t bg-muted/40 px-4 py-2 text-[11px] font-medium text-muted-foreground">
-          <span>↑↓ Navigate · Enter Open · Esc Close</span>
-          <span>{t('Command Center')}</span>
+          <span>{t('↑↓ Navigate · Enter Open · Esc Close')}</span>
+          <span role="status">
+            {t('Results')} · {filteredCommands.length}
+          </span>
         </div>
       </div>
     </div>

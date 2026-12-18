@@ -1,4 +1,5 @@
 import type { Block } from 'tesseract.js'
+import { decodeBytes } from '../lib/base64'
 import workerUrl from 'tesseract.js/dist/worker.min.js?url'
 import coreUrl from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url'
 import simdCoreUrl from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'
@@ -9,8 +10,7 @@ import { chooseIdTextOrientation, scoreIdText } from '../../../shared/id-orienta
 
 const coreAssets = [coreUrl, simdCoreUrl, relaxedCoreUrl]
 async function asset(url: string): Promise<Uint8Array> {
-  if (url.startsWith('data:'))
-    return Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0))
+  if (url.startsWith('data:')) return decodeBytes(url.split(',')[1])
   const absolute = new URL(url, location.href).href
   if (!absolute.startsWith('file:')) {
     const response = await fetch(absolute)

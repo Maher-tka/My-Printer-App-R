@@ -8,7 +8,7 @@ export async function printDriverDocument(batch: FastPrintBatchSource): Promise<
   const source = await window.fastPrint.file(0)
   label('file', source.name)
   label('preset', `${batch.preset.printer} · ${batch.preset.profileName ?? ''}`)
-  const pdf = await loadPdfDocument(new Uint8Array(source.bytes))
+  const pdf = await loadPdfDocument(source.bytes)
   const canvas = document.createElement('canvas')
   try {
     if (pdf.numPages > FAST_PRINT_MAX_PAGES)

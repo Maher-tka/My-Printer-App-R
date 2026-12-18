@@ -1,15 +1,11 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { BookletPage, BookletSource, BookletScaleMode, Rect, SheetSettings } from '../types'
 import { getPerformanceSettingsSnapshot } from '../../../performance/performanceSettings'
-import {
-  assertCanvasWithinLimit,
-  assertNotCanceled,
-  createCanceledError,
-  resetCanvas
-} from './memoryCleanup'
+import { assertCanvasWithinLimit, assertNotCanceled, resetCanvas } from './memoryCleanup'
 import { getReadableTextColor, getSolidFillHex } from './colorUtils'
 import { getPrintSizeMm } from './printSizes'
 import { previewRenderQueue } from './renderQueue'
+import { renderPdfPageIntoCanvas } from './renderPdfPageIntoCanvas'
 import { SharedPreviewDocumentCache } from './sharedPreviewDocumentCache'
 
 export type PagePreviewQuality = 'thumbnail' | 'medium' | 'fullPage3d'
@@ -40,8 +36,8 @@ const PREVIEW_MAX_HEIGHT: Record<PagePreviewQuality, number> = {
   fullPage3d: 1600
 }
 
-const previewUrlByKey = new Map<string, string>()
-const previewKeyByUrl = new Map<string, string>()
+// Each mounted preview owns its URL. A thumbnail and an inspection can close independently.
+const livePreviewUrls = new Set<string>()
 const previewDocuments = new SharedPreviewDocumentCache<PDFDocumentProxy>()
 
 export async function renderPagePreview(
@@ -63,13 +59,6 @@ export async function renderPdfPagePreview(
   source: BookletSource,
   options: PagePreviewOptions
 ): Promise<string> {
-  const cacheKey = getPagePreviewCacheKey(page, source, options)
-  const cached = previewUrlByKey.get(cacheKey)
-
-  if (cached) {
-    return cached
-  }
-
   const { canvas, context } = createPreviewCanvas(page, options)
   const targetRect = getCanvasRect(canvas)
 
@@ -83,59 +72,31 @@ export async function renderPdfPagePreview(
       throw new Error('PDF page index is missing.')
     }
 
-    const pdf = await getPreviewPdfDocument(source, options.signal)
-    const pdfPage = await pdf.getPage(page.sourcePageIndex + 1)
-    const baseViewport = pdfPage.getViewport({ scale: 1 })
-    const placement = getPreviewPlacement(
-      { width: baseViewport.width, height: baseViewport.height },
-      targetRect,
-      options.scaleMode ?? 'fit'
-    )
-    const renderScale = Math.max(
-      placement.width / baseViewport.width,
-      placement.height / baseViewport.height,
-      1
-    )
-    const viewport = pdfPage.getViewport({ scale: renderScale })
-    const tempCanvas = document.createElement('canvas')
-    const tempContext = tempCanvas.getContext('2d')
-
-    if (!tempContext) {
-      throw new Error('Could not create a canvas context for PDF preview rendering.')
-    }
-
-    const width = Math.max(Math.round(viewport.width), 1)
-    const height = Math.max(Math.round(viewport.height), 1)
-    assertCanvasWithinLimit(width, height, 'rendering PDF page previews')
-    tempCanvas.width = width
-    tempCanvas.height = height
-
-    const renderTask = pdfPage.render({
-      canvas: tempCanvas,
-      canvasContext: tempContext,
-      viewport
-    })
-    const abort = () => renderTask.cancel()
-
-    options.signal?.addEventListener('abort', abort, { once: true })
-
-    try {
-      await renderTask.promise
-      assertNotCanceled(options.signal)
-      context.drawImage(tempCanvas, placement.x, placement.y, placement.width, placement.height)
-    } catch (error) {
-      if (options.signal?.aborted) {
-        throw createCanceledError('Preview rendering canceled.')
+    const pageNumber = page.sourcePageIndex + 1
+    await previewDocuments.withDocument(
+      source.id,
+      async () => {
+        const { loadPdfDocument } = await import('./pdfWorker')
+        return loadPdfDocument(source.bytes)
+      },
+      async (pdf) => {
+        assertNotCanceled(options.signal)
+        const pdfPage = await pdf.getPage(pageNumber)
+        try {
+          const baseViewport = pdfPage.getViewport({ scale: 1 })
+          const placement = getPreviewPlacement(
+            baseViewport,
+            targetRect,
+            options.scaleMode ?? 'fit'
+          )
+          await renderPdfPageIntoCanvas(pdfPage, canvas, placement, options.signal)
+        } finally {
+          pdfPage.cleanup()
+        }
       }
-
-      throw error
-    } finally {
-      options.signal?.removeEventListener('abort', abort)
-      pdfPage.cleanup()
-      resetCanvas(tempCanvas)
-    }
-
-    return await cacheCanvasPreview(cacheKey, canvas, options.quality)
+    )
+    assertNotCanceled(options.signal)
+    return await createPreviewUrl(canvas, options)
   } finally {
     resetCanvas(canvas)
   }
@@ -146,24 +107,17 @@ export async function renderImagePagePreview(
   source: BookletSource,
   options: PagePreviewOptions
 ): Promise<string> {
-  const cacheKey = getPagePreviewCacheKey(page, source, options)
-  const cached = previewUrlByKey.get(cacheKey)
-
-  if (cached) {
-    return cached
-  }
-
   const { canvas, context } = createPreviewCanvas(page, options)
   const targetRect = getCanvasRect(canvas)
 
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
 
-  const bitmap = await createImageBitmap(
-    new Blob([bytesToArrayBuffer(source.bytes)], { type: source.mimeType })
-  )
-
+  let bitmap: ImageBitmap | undefined
   try {
+    bitmap = await createImageBitmap(
+      new Blob([bytesToArrayBuffer(source.bytes)], { type: source.mimeType })
+    )
     assertNotCanceled(options.signal)
 
     const placement = getPreviewPlacement(
@@ -174,9 +128,9 @@ export async function renderImagePagePreview(
 
     context.drawImage(bitmap, placement.x, placement.y, placement.width, placement.height)
 
-    return await cacheCanvasPreview(cacheKey, canvas, options.quality)
+    return await createPreviewUrl(canvas, options)
   } finally {
-    bitmap.close()
+    bitmap?.close()
     resetCanvas(canvas)
   }
 }
@@ -185,13 +139,6 @@ export async function renderBlankPagePreview(
   page: BookletPage,
   options: PagePreviewOptions
 ): Promise<string> {
-  const cacheKey = getPagePreviewCacheKey(page, undefined, options)
-  const cached = previewUrlByKey.get(cacheKey)
-
-  if (cached) {
-    return cached
-  }
-
   const { canvas, context } = createPreviewCanvas(page, options)
 
   try {
@@ -208,31 +155,19 @@ export async function renderBlankPagePreview(
       context.fillText('Blank Page', canvas.width / 2, canvas.height / 2)
     }
 
-    return await cacheCanvasPreview(cacheKey, canvas, options.quality, 'image/png')
+    return await createPreviewUrl(canvas, options, 'image/png')
   } finally {
     resetCanvas(canvas)
   }
 }
 
 export function releasePagePreviewUrl(url: string): void {
-  const key = previewKeyByUrl.get(url)
-
-  if (!key) {
-    return
-  }
-
-  URL.revokeObjectURL(url)
-  previewKeyByUrl.delete(url)
-  previewUrlByKey.delete(key)
+  if (livePreviewUrls.delete(url)) URL.revokeObjectURL(url)
 }
 
 export async function clearPagePreviewCache(): Promise<void> {
-  for (const url of previewUrlByKey.values()) {
-    URL.revokeObjectURL(url)
-  }
-
-  previewUrlByKey.clear()
-  previewKeyByUrl.clear()
+  for (const url of livePreviewUrls) URL.revokeObjectURL(url)
+  livePreviewUrls.clear()
   await previewDocuments.clear()
 }
 
@@ -275,27 +210,6 @@ async function renderPagePreviewNow(
   }
 
   return renderImagePagePreview(page, source, options)
-}
-
-function getPagePreviewCacheKey(
-  page: BookletPage,
-  source: BookletSource | undefined,
-  options: PagePreviewOptions
-): string {
-  return [
-    options.quality,
-    options.targetWidthPx ?? 'auto',
-    options.targetHeightPx ?? 'auto',
-    options.scaleMode ?? 'fit',
-    page.id,
-    page.sourceType,
-    page.sourceId ?? 'none',
-    page.sourcePageIndex ?? 'none',
-    page.colorHex ?? 'none',
-    page.widthMm,
-    page.heightMm,
-    source?.name ?? 'no-source'
-  ].join(':')
 }
 
 function createPreviewCanvas(
@@ -396,10 +310,9 @@ function getPreviewPlacement(
   }
 }
 
-async function cacheCanvasPreview(
-  key: string,
+async function createPreviewUrl(
   canvas: HTMLCanvasElement,
-  quality: PagePreviewQuality,
+  { quality, signal }: PagePreviewOptions,
   mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg'
 ): Promise<string> {
   const performanceSettings = getPerformanceSettingsSnapshot()
@@ -410,26 +323,10 @@ async function cacheCanvasPreview(
         ? performanceSettings.render.thumbnailJpegQuality
         : PREVIEW_QUALITY[quality]
   const blob = await canvasToPreviewBlob(canvas, jpegQuality, mimeType)
+  assertNotCanceled(signal)
   const url = URL.createObjectURL(blob)
-
-  previewUrlByKey.set(key, url)
-  previewKeyByUrl.set(url, key)
-  trimPreviewCache()
-
+  livePreviewUrls.add(url)
   return url
-}
-
-async function getPreviewPdfDocument(
-  source: BookletSource,
-  signal?: AbortSignal
-): Promise<PDFDocumentProxy> {
-  assertNotCanceled(signal)
-  const document = await previewDocuments.get(source.id, async () => {
-    const { loadPdfDocument } = await import('./pdfWorker')
-    return loadPdfDocument(source.bytes)
-  })
-  assertNotCanceled(signal)
-  return document
 }
 
 function canvasToPreviewBlob(
@@ -467,25 +364,4 @@ function clampAspectRatio(ratio: number): number {
 
 function syncPreviewQueue(): void {
   previewRenderQueue.setConcurrency(getPerformanceSettingsSnapshot().render.renderConcurrency)
-}
-
-function trimPreviewCache(): void {
-  const limit = getPerformanceSettingsSnapshot().memory.objectUrlCacheLimit
-
-  if (previewUrlByKey.size <= limit) {
-    return
-  }
-
-  const keysToRemove = [...previewUrlByKey.keys()].slice(0, previewUrlByKey.size - limit)
-
-  for (const key of keysToRemove) {
-    const url = previewUrlByKey.get(key)
-
-    if (url) {
-      URL.revokeObjectURL(url)
-      previewKeyByUrl.delete(url)
-    }
-
-    previewUrlByKey.delete(key)
-  }
 }

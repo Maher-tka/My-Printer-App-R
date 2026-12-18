@@ -54,6 +54,7 @@ export interface MontageLayout {
   sheets: MontageSheet[]
   unplaced: MontageItem[]
   cardSlots?: Rect[]
+  fittedCount?: number
 }
 
 export const MAX_SHEET_SIDE_MM = 5080
@@ -203,19 +204,32 @@ export function arrangeMontage(settings: MontageSettings, items: MontageItem[]):
   // same amount to preserve the exact outer margins even at the far edges.
   const safeArea = { x: margin, y: margin, width: usableWidth + gapX, height: usableHeight + gapY }
   const unplaced: MontageItem[] = []
+  let fittedCount = 0
   const runs = items.flatMap((item) => {
     const rotations: Rotation[] = item.rotation === 'auto' ? [0, 90] : [item.rotation]
-    const sizes = rotations
+    const candidates = rotations
       .map((rotation) => {
         const [width, height] = rotatedSize(item.width, item.height, rotation)
         return { width, height, rotation }
       })
-      .filter(
-        ({ width, height }) =>
-          isValidSize(width, height) &&
-          width <= usableWidth + EPSILON &&
-          height <= usableHeight + EPSILON
+      .filter(({ width, height }) => isValidSize(width, height))
+    let sizes = candidates.filter(
+      ({ width, height }) => width <= usableWidth + EPSILON && height <= usableHeight + EPSILON
+    )
+    if (!sizes.length && item.sizeMode === 'layout' && candidates.length) {
+      // Prefer actual size in either orientation. Otherwise use the largest
+      // proportional fit so rotation cannot shrink the artwork unnecessarily.
+      const scales = candidates.map(({ width, height }) =>
+        Math.min(usableWidth / width, usableHeight / height)
       )
+      const bestScale = Math.max(...scales)
+      sizes = candidates.flatMap(({ width, height, rotation }, index) =>
+        scales[index] === bestScale
+          ? [{ width: width * bestScale, height: height * bestScale, rotation }]
+          : []
+      )
+      fittedCount += 1
+    }
     if (!sizes.length) {
       unplaced.push(item)
       return []
@@ -225,7 +239,14 @@ export function arrangeMontage(settings: MontageSettings, items: MontageItem[]):
   const isCustom = settings.sheetSize === 'custom'
   const trimLength = isCustom && settings.trimLength
   const centering = getMontageCentering(settings)
-  const sheets = packMontage(runs, safeArea, gapX, gapY, trimLength).map((placements) => {
+  const packedSheets = packMontage(runs, safeArea, gapX, gapY, trimLength)
+  if (packedSheets.length > 1 && packedSheets.every((placements) => placements.length === 1)) {
+    // A full-page PDF should retain the requested page order. Reordering sheets
+    // with one placement each cannot affect packing or material usage.
+    const order = new Map(items.map(({ id }, index) => [id, index]))
+    packedSheets.sort((left, right) => order.get(left[0].itemId)! - order.get(right[0].itemId)!)
+  }
+  const sheets = packedSheets.map((placements) => {
     const right = Math.max(...placements.map((slot) => slot.x + slot.width))
     const bottom = Math.max(...placements.map((slot) => slot.y + slot.height))
     // Every packed sheet starts at the minimum margin on both axes.
@@ -239,5 +260,5 @@ export function arrangeMontage(settings: MontageSettings, items: MontageItem[]):
       placements: placements.map((slot) => ({ ...slot, x: slot.x + dx, y: slot.y + dy }))
     }
   })
-  return { width, height, sheets, unplaced }
+  return { width, height, sheets, unplaced, fittedCount }
 }

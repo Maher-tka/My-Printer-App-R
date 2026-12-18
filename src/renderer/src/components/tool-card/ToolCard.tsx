@@ -5,6 +5,7 @@ import {
   CreditCard,
   Hash,
   LayoutGrid,
+  Scroll,
   Lock,
   PenLine,
   LoaderCircle,
@@ -22,6 +23,7 @@ interface ToolCardProps {
 }
 const icons = {
   montage: LayoutGrid,
+  'roller-montage': Scroll,
   'card-montage': CreditCard,
   'sequential-number': Hash,
   'booklet-montage': BookOpen,

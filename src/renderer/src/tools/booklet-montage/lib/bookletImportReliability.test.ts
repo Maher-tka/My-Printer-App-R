@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import {
   clearThumbnailCache,
+  getAvailableThumbnail,
   getInitialThumbnailPageIndexes,
   getOrCreateThumbnailUrl,
   getPendingThumbnailCount,
@@ -65,7 +66,9 @@ async function testThumbnailCacheSingleFlightAndCleanup(): Promise<void> {
   assert.equal(firstUrl, secondUrl, 'same-key callers receive one object URL')
   assert.equal(getThumbnailCacheSize(), 1, 'completed URL is cached once')
 
+  assert.equal(getAvailableThumbnail(firstUrl), firstUrl)
   revokeThumbnailUrl(firstUrl)
+  assert.equal(getAvailableThumbnail(firstUrl), undefined, 'released thumbnails must render again')
   assert.equal(getThumbnailCacheSize(), 0, 'released page URL leaves the cache')
   assert.equal(getPendingThumbnailCount(), 0, 'completed work leaves no pending entry')
 }

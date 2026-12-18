@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { decodeBytes } from '../lib/base64'
 import { createRoot } from 'react-dom/client'
 import { RotateCw, Scan } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -89,9 +90,7 @@ function IdPrint({ batch }: { batch: FastPrintBatchSource }): JSX.Element {
         if (batch.idDraft) {
           const loaded: IdArtwork[] = []
           for (const item of batch.idDraft.sources) {
-            const bytes = Uint8Array.from(atob(item.png.split(',')[1]), (character) =>
-              character.charCodeAt(0)
-            )
+            const bytes = decodeBytes(item.png.split(',')[1])
             const [artwork] = await loadIdArtwork(item.name, '.png', bytes)
             loaded.push({ ...artwork, id: item.id })
           }

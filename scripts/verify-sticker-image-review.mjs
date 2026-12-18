@@ -29,7 +29,7 @@ if (!process.versions.electron) {
       host: '127.0.0.1',
       port: 5198,
       strictPort: true,
-      watch: { ignored: ['**/output/**', '**/out/**'] }
+      watch: null
     }
   })
   await server.listen()
@@ -664,6 +664,129 @@ if (!process.versions.electron) {
       if ((await neighborAlpha()) !== 0) throw Error('Undo failed after restoring excluded artwork')
       isolation.recropRetainsIsolation = true
       isolation.restoreAndUndo = true
+
+      await win.loadURL('http://127.0.0.1:5198/tmp/sticker-image-review-ui.html')
+      win.setContentSize(920, 730)
+      await wait(() =>
+        Boolean(window.stickerProof && document.querySelector('input[accept^=".ai"]'))
+      )
+      await run(async () => {
+        window.stickerProof.setLanguage('en')
+        const canvas = document.createElement('canvas')
+        canvas.width = 220
+        canvas.height = 120
+        const context = canvas.getContext('2d')
+        for (const [centerX, color] of [
+          [62, '#f5ad53'],
+          [144, '#557cc5']
+        ]) {
+          context.fillStyle = color
+          context.beginPath()
+          context.arc(centerX, 60, 37, 0, Math.PI * 2)
+          context.fill()
+        }
+        const data = new DataTransfer()
+        data.items.add(
+          new File(
+            [await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))],
+            'Two round stickers.png',
+            { type: 'image/png' }
+          )
+        )
+        const input = document.querySelector('input[accept^=".ai"]')
+        input.files = data.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await click('Process all')
+      await wait(
+        () =>
+          !!document.querySelector('[data-split-detected-stickers]') &&
+          !document.querySelector('section[aria-busy=true]')
+      )
+      if (
+        !(await run(
+          () =>
+            document.body.textContent.includes('The cut offset joins separate regions.') &&
+            [...document.querySelectorAll('button')].find((button) =>
+              button.textContent.includes('to Cutter')
+            ).disabled
+        ))
+      )
+        throw Error('A merged cut was not held for review')
+      await new Promise((resolve) => setTimeout(resolve, 180))
+      await capture('multi-region-cut-review.png')
+      await click('Split into 2 stickers')
+      await wait(
+        () =>
+          document.querySelectorAll('[role=tab]').length === 2 &&
+          !document.querySelector('section[aria-busy=true]')
+      )
+      await click('Cancel')
+      await wait(() => document.activeElement.matches('[data-split-detected-stickers]'))
+      await click('Split into circles')
+      await wait(
+        () =>
+          document.querySelectorAll('[role=tab]').length === 2 &&
+          !document.querySelector('section[aria-busy=true]')
+      )
+      await click('Open stickers')
+      await wait(
+        () =>
+          document.querySelectorAll('[data-sticker-id]').length === 2 &&
+          !document.querySelector('section[aria-busy=true]')
+      )
+      await run(() => {
+        const shape = [...document.querySelectorAll('label')]
+          .find((label) => label.textContent.startsWith('Cut shape'))
+          .querySelector('select')
+        if (shape.value !== 'circle') throw Error('Split into circles did not choose Circle')
+      })
+      await wait(() => {
+        const path = document
+          .querySelector('svg[aria-label="Vector cut contour"] path')
+          ?.getAttribute('d')
+        return path?.includes(' A ') && document.body.textContent.includes('Cut size')
+      })
+      await click('Settings')
+      await wait(() => document.querySelector('#ai-sticker-settings').hidden)
+      if (
+        !(await run(() => {
+          const panel = document.querySelector('section[aria-label="AI Sticker Maker"]')
+          return panel.scrollWidth <= panel.clientWidth + 1
+        }))
+      )
+        throw Error('Sticker maker overflows the compact layout')
+      await capture('circle-cut-compact.png')
+      await click('Keep pixels')
+      await wait(
+        () =>
+          !!document.querySelector('canvas[aria-label="Editable alpha mask"]') &&
+          !document.querySelector('#ai-sticker-settings').hidden
+      )
+      await click('Cut preview')
+      await run(() => document.querySelectorAll('[data-sticker-id]')[1].click())
+      await run(() => {
+        const shape = [...document.querySelectorAll('label')]
+          .find((label) => label.textContent.startsWith('Cut shape'))
+          .querySelector('select')
+        if (shape.value !== 'circle') throw Error('Second sticker did not get its own circle')
+        shape.value = 'auto'
+        shape.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await wait(() => document.body.textContent.includes('Circle fitted automatically'))
+      await click('Send')
+      const smartSplit = await run(() => ({
+        sent: window.stickerProof.sent.length,
+        circular:
+          window.stickerProof.sent[0]?.result.pathData.includes(' A ') &&
+          !window.stickerProof.sent[0]?.result.fittedCircle,
+        autoCircle:
+          window.stickerProof.sent[1]?.result.fittedCircle &&
+          window.stickerProof.sent[1]?.result.pathData.includes(' A ')
+      }))
+      if (smartSplit.sent !== 2 || !smartSplit.circular || !smartSplit.autoCircle)
+        throw Error('Per-sticker shape settings did not survive the Cutter handoff')
+
       reports.push({
         separated: 3,
         keyboardTabs: true,
@@ -681,7 +804,8 @@ if (!process.versions.electron) {
         sent,
         workshopSample: real,
         splitUndo: true,
-        isolation
+        isolation,
+        smartSplit
       })
       await writeFile(resolve(output, 'report.json'), JSON.stringify(reports, null, 2))
       console.log(JSON.stringify(reports))

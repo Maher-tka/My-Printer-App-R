@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
-import { zip } from 'fflate'
+import { PdfArchive } from './pdfArchive'
+import { MAX_ARCHIVE_BYTES } from '../../../../shared/pdf-files'
 import { loadPdfDocument } from '../booklet-montage/lib/pdfWorker'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { saveGeneratedPdf } from '../../pdf/saveGeneratedPdf'
@@ -13,7 +14,7 @@ import {
 } from './model'
 import { runPdfWorker } from './pdfWorkerClient'
 import { getPdfMemoryPolicy } from './memoryPolicy'
-import { createCardJpegPdf } from '../card-montage/lib/jpegArtwork'
+import { createCardJpegDocument } from '../card-montage/lib/jpegArtwork'
 
 export type PdfProgress = (current: number, total: number) => void
 export async function withPdf<T>(
@@ -21,7 +22,7 @@ export async function withPdf<T>(
   work: (pdf: PDFDocumentProxy) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  const pdf = await loadPdfDocument(bytes.slice(), signal)
+  const pdf = await loadPdfDocument(bytes, signal)
   try {
     return await work(pdf)
   } finally {
@@ -35,23 +36,36 @@ export async function renderPdfPage(
   dpi = 100,
   signal?: AbortSignal
 ): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  const { blob, width, height } = await renderPdfBlob(pdf, index, dpi, signal)
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), width, height }
+}
+
+export async function renderPdfBlob(
+  pdf: PDFDocumentProxy,
+  index: number,
+  dpi: number,
+  signal?: AbortSignal,
+  maxEdge = 8000
+): Promise<{ blob: Blob; width: number; height: number }> {
   signal?.throwIfAborted()
   const page = await pdf.getPage(index + 1)
-  const original = page.getViewport({ scale: 1 })
-  const scale = Math.min(
-    dpi / 72,
-    Math.sqrt(getPdfMemoryPolicy().maxCanvasPixels / (original.width * original.height)),
-    8000 / Math.max(original.width, original.height)
-  )
-  const viewport = page.getViewport({ scale })
   const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(viewport.width)
-  canvas.height = Math.ceil(viewport.height)
-  const context = canvas.getContext('2d')!
-  const task = page.render({ canvasContext: context, canvas, viewport, background: 'white' })
-  const cancel = (): void => task.cancel()
-  signal?.addEventListener('abort', cancel, { once: true })
+  let task: ReturnType<typeof page.render> | undefined
+  const cancel = (): void => task?.cancel()
   try {
+    signal?.throwIfAborted()
+    const original = page.getViewport({ scale: 1 })
+    const scale = Math.min(
+      dpi / 72,
+      Math.sqrt(getPdfMemoryPolicy().maxCanvasPixels / (original.width * original.height)),
+      maxEdge / Math.max(original.width, original.height)
+    )
+    const viewport = page.getViewport({ scale })
+    canvas.width = Math.ceil(viewport.width)
+    canvas.height = Math.ceil(viewport.height)
+    const context = canvas.getContext('2d')!
+    task = page.render({ canvasContext: context, canvas, viewport, background: 'white' })
+    signal?.addEventListener('abort', cancel, { once: true })
     await task.promise
     signal?.throwIfAborted()
     const blob = await new Promise<Blob>((resolve, reject) =>
@@ -61,8 +75,9 @@ export async function renderPdfPage(
         0.88
       )
     )
+    signal?.throwIfAborted()
     return {
-      bytes: new Uint8Array(await blob.arrayBuffer()),
+      blob,
       width: original.width,
       height: original.height
     }
@@ -82,10 +97,8 @@ export async function inspectPdf(input: PdfInput, signal?: AbortSignal): Promise
       if (await pdf.getPermissions()) throw new Error('Unlock this PDF before importing it.')
       let thumbnail: string | undefined
       try {
-        const first = await renderPdfPage(pdf, 0, 25, signal)
-        thumbnail = URL.createObjectURL(
-          new Blob([new Uint8Array(first.bytes)], { type: 'image/jpeg' })
-        )
+        const first = await renderPdfBlob(pdf, 0, 25, signal, 320)
+        thumbnail = URL.createObjectURL(first.blob)
       } catch (error) {
         if (signal?.aborted) throw error
       }
@@ -108,13 +121,17 @@ export interface TextCell {
 }
 export async function pageText(pdf: PDFDocumentProxy, index: number): Promise<TextCell[]> {
   const page = await pdf.getPage(index + 1)
-  const viewport = page.getViewport({ scale: 1 })
-  const content = await page.getTextContent()
-  return content.items.flatMap((item) => {
-    if (!('str' in item) || !item.str.trim()) return []
-    const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5])
-    return [{ text: item.str, x, y, width: item.width, height: item.height || 12 }]
-  })
+  try {
+    const viewport = page.getViewport({ scale: 1 })
+    const content = await page.getTextContent()
+    return content.items.flatMap((item) => {
+      if (!('str' in item) || !item.str.trim()) return []
+      const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5])
+      return [{ text: item.str, x, y, width: item.width, height: item.height || 12 }]
+    })
+  } finally {
+    page.cleanup()
+  }
 }
 
 export function textRows(cells: TextCell[]): TextCell[][] {
@@ -130,12 +147,6 @@ export function textRows(cells: TextCell[]): TextCell[][] {
   return rows.map((row) => row.sort((a, b) => a.x - b.x))
 }
 
-async function zipOutputs(files: Record<string, Uint8Array>): Promise<Uint8Array> {
-  return new Promise((resolve, reject) =>
-    zip(files, { level: 0 }, (error, bytes) => (error ? reject(error) : resolve(bytes)))
-  )
-}
-
 export async function imagesToPdf(
   inputs: PdfInput[],
   options: PdfOptions,
@@ -148,9 +159,10 @@ export async function imagesToPdf(
     const source =
       input.bytes[0] === 0x89
         ? await PDFDocument.create()
-        : await PDFDocument.load(await createCardJpegPdf(input.bytes))
+        : await createCardJpegDocument(input.bytes)
     if (input.bytes[0] === 0x89) {
       const png = await source.embedPng(input.bytes)
+      await png.embed()
       source
         .addPage([png.width, png.height])
         .drawImage(png, { x: 0, y: 0, width: png.width, height: png.height })
@@ -214,28 +226,31 @@ async function convertFromPdf(
   return withPdf(
     input.bytes,
     async (pdf) => {
-      const pages = [...new Set(parsePageGroups(options.ranges, pdf.numPages).flat())]
+      const pages = options.ranges.trim()
+        ? [...new Set(parsePageGroups(options.ranges, pdf.numPages).flat())]
+        : Array.from({ length: pdf.numPages }, (_, index) => index)
       const name = fileStem(input.name)
-      const pictures: Record<string, Uint8Array> = {}
+      const { maxOutputBytes } = getPdfMemoryPolicy()
       let totalBytes = 0
       const reserveOutput = (bytes: number): void => {
         totalBytes += bytes
-        if (totalBytes > getPdfMemoryPolicy().maxOutputBytes)
+        if (totalBytes > maxOutputBytes)
           throw new Error(
             'The output exceeds the current memory budget. Select fewer pages or reduce the resolution.'
           )
       }
       if (id === 'pdf-jpg') {
-        for (const [index, page] of pages.entries()) {
-          const rendered = await renderPdfPage(pdf, page, options.dpi, signal)
-          reserveOutput(rendered.bytes.length)
-          pictures[`${name}-${String(page + 1).padStart(3, '0')}.jpg`] = rendered.bytes
-          progress(index + 1, pages.length)
-        }
-        return {
-          name: `${name}-jpg.zip`,
-          bytes: await zipOutputs(pictures),
-          mime: 'application/zip'
+        const archive = new PdfArchive(maxOutputBytes, window.printerApp?.pdf?.archive, signal)
+        try {
+          for (const [index, page] of pages.entries()) {
+            const rendered = await renderPdfPage(pdf, page, options.dpi, signal)
+            await archive.add(`${name}-${String(page + 1).padStart(3, '0')}.jpg`, rendered.bytes)
+            progress(index + 1, pages.length)
+          }
+          return await archive.finish(`${name}-jpg.zip`)
+        } catch (error) {
+          await archive.discard()
+          throw error
         }
       }
       if (id === 'compress') {
@@ -247,8 +262,13 @@ async function convertFromPdf(
             options.compression === 'small' ? 72 : 120,
             signal
           )
-          const image = await result.embedJpg(rendered.bytes)
+          // JPEGs are stored verbatim, so this output cannot beat the original.
+          if (totalBytes + rendered.bytes.length >= input.bytes.length) {
+            progress(pages.length, pages.length)
+            return { name: `${name}-compressed.pdf`, bytes: input.bytes, mime: 'application/pdf' }
+          }
           reserveOutput(rendered.bytes.length)
+          const image = await result.embedJpg(rendered.bytes)
           result
             .addPage([rendered.width, rendered.height])
             .drawImage(image, { x: 0, y: 0, width: rendered.width, height: rendered.height })
@@ -257,7 +277,7 @@ async function convertFromPdf(
         const bytes = await saveGeneratedPdf(result)
         return {
           name: `${name}-compressed.pdf`,
-          bytes: bytes.length < input.bytes.length ? bytes : input.bytes.slice(),
+          bytes: bytes.length < input.bytes.length ? bytes : input.bytes,
           mime: 'application/pdf'
         }
       }
@@ -356,15 +376,13 @@ async function convertFromPdf(
             y = (canvas.height - viewport.height * scale) / 144
           const slide = presentation.addSlide()
           if (options.officeMode === 'appearance') {
-            const rendered = await renderPdfPage(pdf, pageIndex, options.dpi, signal)
-            reserveOutput(rendered.bytes.length)
+            const rendered = await renderPdfBlob(pdf, pageIndex, options.dpi, signal)
+            reserveOutput(rendered.blob.size)
             const data = await new Promise<string>((resolve, reject) => {
               const reader = new FileReader()
               reader.onload = () => resolve(String(reader.result))
               reader.onerror = reject
-              reader.readAsDataURL(
-                new Blob([new Uint8Array(rendered.bytes)], { type: 'image/jpeg' })
-              )
+              reader.readAsDataURL(rendered.blob)
             })
             slide.addImage({
               data,
@@ -470,28 +488,30 @@ export async function runPdfTool(
       mime: 'application/pdf'
     }
   if (id === 'split') {
-    const parts = await runPdfWorker(
-      {
-        operation: 'split',
-        bytes: inputs[0].bytes,
-        ranges: options.ranges,
-        every: options.splitMode === 'every',
-        maxOutputBytes: getPdfMemoryPolicy().maxOutputBytes
-      },
-      signal,
-      progress
-    )
-    progress(parts.length, parts.length)
-    if (parts.length === 1)
-      return { name: `${name}-split.pdf`, bytes: parts[0], mime: 'application/pdf' }
-    return {
-      name: `${name}-split.zip`,
-      bytes: await zipOutputs(
-        Object.fromEntries(
-          parts.map((bytes, i) => [`${name}-${String(i + 1).padStart(3, '0')}.pdf`, bytes])
-        )
-      ),
-      mime: 'application/zip'
+    const bridge = window.printerApp?.pdf?.archive
+    const { maxOutputBytes } = getPdfMemoryPolicy()
+    const archive = new PdfArchive(maxOutputBytes, bridge, signal)
+    const every = options.splitMode === 'every'
+    const multiple = every ? (inputs[0].pages ?? 2) > 1 : options.ranges.includes(',')
+    try {
+      const parts = await runPdfWorker(
+        {
+          operation: 'split',
+          bytes: inputs[0].bytes,
+          ranges: options.ranges,
+          every,
+          maxOutputBytes: bridge && multiple ? MAX_ARCHIVE_BYTES : maxOutputBytes
+        },
+        signal,
+        progress,
+        (bytes, i) => archive.add(`${name}-${String(i + 1).padStart(3, '0')}.pdf`, bytes)
+      )
+      if (parts.length === 1)
+        return { name: `${name}-split.pdf`, bytes: parts[0], mime: 'application/pdf' }
+      return await archive.finish(`${name}-split.zip`)
+    } catch (error) {
+      await archive.discard()
+      throw error
     }
   }
   if (id === 'compress' && options.compression === 'lossless')

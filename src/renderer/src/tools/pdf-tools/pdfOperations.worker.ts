@@ -21,7 +21,19 @@ const encode: GeneratedPdfEncoder = (request) =>
     }
   })
 
+let acknowledgePart: (() => void) | undefined
+const writePart = (part: Uint8Array, index: number) =>
+  new Promise<void>((resolve) => {
+    acknowledgePart = resolve
+    send({ part, index }, [part.buffer as ArrayBuffer])
+  })
+
 self.onmessage = async ({ data }: MessageEvent<PdfWorkerInput>) => {
+  if ('partWritten' in data) {
+    acknowledgePart?.()
+    acknowledgePart = undefined
+    return
+  }
   if ('encodedPdf' in data) {
     const resolve = pendingEncoding
     pendingEncoding = undefined
@@ -44,7 +56,8 @@ self.onmessage = async ({ data }: MessageEvent<PdfWorkerInput>) => {
               undefined,
               progress,
               data.maxOutputBytes,
-              encoder
+              encoder,
+              data.streamParts ? writePart : undefined
             )
           : data.operation === 'overlay'
             ? await overlayPdf(data.bytes, data.overlays, encoder)

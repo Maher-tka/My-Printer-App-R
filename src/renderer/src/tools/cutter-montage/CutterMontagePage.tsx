@@ -582,7 +582,11 @@ export function CutterMontagePage({
               }}
             />
           </div>
-          <div className={stickerMakerOpen && !pngContourOpen ? 'flex min-h-0 flex-1' : 'hidden'}>
+          <div
+            className={
+              stickerMakerOpen && !pngContourOpen ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'
+            }
+          >
             <AIStickerMaker
               onSend={(results, offsetMm) => {
                 cutter.addStickerResults(results, offsetMm)

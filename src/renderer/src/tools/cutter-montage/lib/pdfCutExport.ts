@@ -1,4 +1,5 @@
 import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
+import { decodeBytes } from '../../../lib/base64'
 import {
   PDFDocument,
   fill,
@@ -429,9 +430,7 @@ async function embedStickerVectorMaster(pdf: PDFDocument, source: PieceSourceFil
   }
   const existing = cache.get(source.id)
   if (existing) return existing
-  const bytes = Uint8Array.from(atob(source.vectorPdfBase64!), (character) =>
-    character.charCodeAt(0)
-  )
+  const bytes = decodeBytes(source.vectorPdfBase64!)
   const [embedded] = await pdf.embedPdf(bytes, [0])
   cache.set(source.id, embedded)
   return embedded

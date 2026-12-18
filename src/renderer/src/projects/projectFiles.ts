@@ -1,4 +1,5 @@
 export { isPrinterProjectFile } from './projectValidation'
+import { encodeBytes, decodeBytes as base64ToUint8Array } from '../lib/base64'
 import type {
   BookletPage,
   BookletSource,
@@ -424,27 +425,9 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   const cached = encodedSourceBytes.get(bytes)
   if (cached) return cached
 
-  const chunkSize = 0x8000
-  let binary = ''
-
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
-  }
-
-  const encoded = btoa(binary)
+  const encoded = encodeBytes(bytes)
   encodedSourceBytes.set(bytes, encoded)
   return encoded
-}
-
-function base64ToUint8Array(value: string): Uint8Array {
-  const binary = atob(value)
-  const bytes = new Uint8Array(binary.length)
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-
-  return bytes
 }
 
 function sanitizeProjectFileName(name: string): string {

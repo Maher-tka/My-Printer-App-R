@@ -1,44 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLanguage } from '@/i18n/useLanguage'
-import { renderPdfPage, withPdf } from './conversions'
-import type { PdfOutput } from './model'
+import { usePdfPreview } from './usePdfPreview'
+import type { PdfByteOutput } from './model'
 import { MIB } from '../../../../shared/pdf-memory'
 
-export function PdfOutputPreview({ output }: { output: PdfOutput }): JSX.Element {
+export function PdfOutputPreview({ output }: { output: PdfByteOutput }): JSX.Element {
   const { t } = useLanguage()
-  const [page, setPage] = useState(0),
-    [count, setCount] = useState(1)
-  const [url, setUrl] = useState(''),
-    [error, setError] = useState('')
+  const [page, setPage] = useState(0)
   const [enabled, setEnabled] = useState(output.bytes.length < 32 * MIB)
-  useEffect(() => {
-    if (!enabled) return
-    const controller = new AbortController()
-    let thumbnail = ''
-    setUrl('')
-    setError('')
-    void withPdf(
-      output.bytes,
-      async (pdf) => {
-        setCount(pdf.numPages)
-        const rendered = await renderPdfPage(pdf, page, 36, controller.signal)
-        if (controller.signal.aborted) return
-        thumbnail = URL.createObjectURL(
-          new Blob([new Uint8Array(rendered.bytes)], { type: 'image/jpeg' })
-        )
-        setUrl(thumbnail)
-      },
-      controller.signal
-    ).catch((error) => {
-      if (!controller.signal.aborted) setError(String(error.message ?? error))
-    })
-    return () => {
-      controller.abort()
-      if (thumbnail) URL.revokeObjectURL(thumbnail)
-    }
-  }, [output, page, enabled])
+  const { preview, count, error } = usePdfPreview(enabled ? output.bytes : undefined, page, 36)
+  const url = preview?.url
   if (!enabled)
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => setEnabled(true)}>

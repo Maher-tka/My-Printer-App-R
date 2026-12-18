@@ -29,7 +29,7 @@ import {
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { ActionButton } from '@/components/ui/action-button'
-import { releasePagePreviewUrl, renderPagePreview } from '../lib/pagePreviewRenderer'
+import { usePageThumbnail } from '../hooks/usePageThumbnail'
 import { cn } from '@/lib/utils'
 import { getReadableTextColor, getSolidFillHex } from '../lib/colorUtils'
 import type { BookletPage, BookletSource, SheetSettings } from '../types'
@@ -389,22 +389,14 @@ export const PageManager = memo(function PageManager({
         </DragOverlay>
       </DndContext>
       {colorPickerPage && (
-        <div
-          className="fixed inset-0 z-[var(--ui-z-overlay)] grid place-items-center bg-slate-950/25 p-4"
-          onClick={() => setColorPickerPageId(null)}
-        >
-          <div className="w-[330px] max-w-[calc(100vw-2rem)]">
-            <ColorPickerPopover
-              colorHex={getSolidFillHex(colorPickerPage.colorHex)}
-              recentColors={recentColors}
-              title={t('Blank page fill')}
-              description="Solid exact RGB hex, exported at 100% opacity"
-              placement="static"
-              onChange={(colorHex) => onBlankPageColorChange(colorPickerPage.id, colorHex)}
-              onClose={() => setColorPickerPageId(null)}
-            />
-          </div>
-        </div>
+        <ColorPickerPopover
+          colorHex={getSolidFillHex(colorPickerPage.colorHex)}
+          recentColors={recentColors}
+          title="Blank page fill"
+          description="Solid exact RGB hex, exported at 100% opacity"
+          onChange={(colorHex) => onBlankPageColorChange(colorPickerPage.id, colorHex)}
+          onClose={() => setColorPickerPageId(null)}
+        />
       )}
       {inspectedPage && (
         <PageInspectionDialog
@@ -553,43 +545,7 @@ function Thumbnail({
   source?: BookletSource
 }): JSX.Element {
   const { t } = useLanguage()
-  const ref = useRef<HTMLDivElement>(null)
-  const [url, setUrl] = useState(page.thumbnailUrl)
-  useEffect(() => {
-    setUrl(page.thumbnailUrl)
-    if (page.thumbnailUrl || page.sourceType === 'blank' || !source || !ref.current) return
-    const controller = new AbortController()
-    let active = true
-    let rendered: string | undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        observer.disconnect()
-        void renderPagePreview(page, source, {
-          quality: 'thumbnail',
-          scaleMode: 'fit',
-          signal: controller.signal
-        })
-          .then((result) => {
-            if (!active) {
-              releasePagePreviewUrl(result)
-              return
-            }
-            rendered = result
-            setUrl(result)
-          })
-          .catch(() => {})
-      },
-      { rootMargin: '96px' }
-    )
-    observer.observe(ref.current)
-    return () => {
-      active = false
-      controller.abort()
-      observer.disconnect()
-      if (rendered) releasePagePreviewUrl(rendered)
-    }
-  }, [page.id, page.thumbnailUrl, page.sourcePageIndex, source])
+  const { ref, url } = usePageThumbnail(page, source)
   const fill = getSolidFillHex(page.colorHex)
   return (
     <div

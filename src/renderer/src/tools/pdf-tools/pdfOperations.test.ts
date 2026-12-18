@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { PDFDocument, degrees } from 'pdf-lib'
+import { unzipSync } from 'fflate'
+import { PdfArchive } from './pdfArchive'
+import { ARCHIVE_CHUNK_BYTES } from '../../../../shared/pdf-files'
+import { PDFDocument, degrees, PDFDict, PDFName, StandardFonts } from 'pdf-lib'
 import { mergePdfs, splitPdf, optimizePdf, overlayPdf } from './pdfOperations'
 import { DEFAULT_PDF_OPTIONS, PDF_TOOLS, parsePageGroups, validatePdfFiles } from './model'
 import { pdfToolsMessages } from '@/i18n/pdfToolsMessages'
@@ -23,11 +26,50 @@ assert.deepEqual(
   ]
 )
 assert.equal(merged.getPage(2).getRotation().angle, 90)
+const long = await PDFDocument.create()
+const font = await long.embedFont(StandardFonts.Helvetica)
+for (let index = 0; index < 96; index++) long.addPage().drawText('Shared font', { font })
+const longMerge = await PDFDocument.load(
+  await mergePdfs([{ bytes: await long.save() }, { bytes: other }])
+)
+const fonts = longMerge.context
+  .enumerateIndirectObjects()
+  .filter(
+    ([, object]) =>
+      object instanceof PDFDict && object.get(PDFName.of('Type')) === PDFName.of('Font')
+  )
+assert.equal(
+  fonts.length,
+  2,
+  'Each input font is embedded once, including across 32-page boundaries'
+)
 await assert.rejects(() => mergePdfs([{ bytes }]), /at least two/)
 const split = await splitPdf(bytes, '2, 1-2')
 assert.equal((await PDFDocument.load(split[0])).getPage(0).getRotation().angle, 90)
 assert.equal((await PDFDocument.load(split[1])).getPageCount(), 2)
 assert.equal((await splitPdf(bytes, '', true)).length, 2)
+const written: number[] = []
+const streamed = await splitPdf(
+  bytes,
+  '2,1',
+  false,
+  undefined,
+  undefined,
+  Infinity,
+  undefined,
+  async (part, index) => {
+    assert.equal(index, written.length)
+    written.push((await PDFDocument.load(part)).getPage(0).getRotation().angle)
+  }
+)
+assert.deepEqual(written, [90, 0])
+assert.deepEqual(streamed, [], 'Completed split parts are not retained')
+await assert.rejects(
+  splitPdf(bytes, '', true, undefined, undefined, Infinity, undefined, async () => {
+    throw new Error('disk full')
+  }),
+  /disk full/
+)
 assert.equal((await splitPdf(bytes, '')).length, 1)
 for (const range of ['0', '3', '2-1', '1,,2', '1-x', '-1', '1.5'])
   assert.throws(() => parsePageGroups(range, 2), /range|page/)
@@ -53,7 +95,28 @@ assert.doesNotThrow(
 await assert.rejects(() => splitPdf(bytes, '1,2', false, undefined, undefined, 1), /memory budget/)
 for (const tool of PDF_TOOLS) assert.ok(pdfToolsMessages[tool.title]?.ar, `Translate ${tool.title}`)
 const controller = new AbortController()
-controller.abort()
+const small = new PdfArchive(100_000)
+await small.add('part-1.pdf', bytes)
+const smallZip = await small.finish('book.zip')
+assert.ok('bytes' in smallZip)
+assert.deepEqual(unzipSync(smallZip.bytes)['part-1.pdf'], bytes)
+await assert.rejects(new PdfArchive(50).add('large.pdf', bytes), /memory budget/)
+const writes: string[] = []
+const staging = new PdfArchive(
+  2 * ARCHIVE_CHUNK_BYTES,
+  async (request) => {
+    writes.push(request.action)
+    if (request.action === 'append') {
+      assert.equal(request.chunk.length, ARCHIVE_CHUNK_BYTES)
+      controller.abort()
+    }
+    return 'test'
+  },
+  controller.signal
+)
+await assert.rejects(staging.add('a.pdf', new Uint8Array(2 * ARCHIVE_CHUNK_BYTES)), /abort/i)
+await staging.discard()
+assert.deepEqual(writes, ['start', 'append', 'discard'])
 await assert.rejects(() => mergePdfs([{ bytes }, { bytes: other }], controller.signal), /abort/i)
 console.log(
   'PDF merge order, rotation, split ranges, lossless sizing, input preservation, cancellation, file validation, and tool translations passed.'

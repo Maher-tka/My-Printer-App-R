@@ -6,6 +6,7 @@ export type AppRoute =
   | 'cutter-montage'
   | 'card-montage'
   | 'montage'
+  | 'roller-montage'
   | 'sequential-number'
   | 'jobs'
   | 'exports'

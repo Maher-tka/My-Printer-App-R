@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import { ArrowDown, ArrowUp, Copy, Grid2X2, LayoutGrid, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useLanguage } from '@/i18n/useLanguage'
 import type { AppRoute } from '@/types/navigation'
 import { downloadBlob } from '../booklet-montage/lib/download'
+import { getPdfMemoryPolicy } from '../pdf-tools/memoryPolicy'
 import { ToolHeader } from '../shared/ToolHeader'
 import type { ToolFileDropProps } from '../shared/toolFileDrop'
 import { useDroppedToolFiles } from '../shared/useDroppedToolFiles'
@@ -19,6 +29,7 @@ import { exportMontagePdf } from './exportPdf'
 import {
   arrangeMontage,
   CARD_PRESET,
+  getArtworkSize,
   getMontageCentering,
   MAX_MONTAGE_COPIES,
   MAX_SHEET_SIDE_MM,
@@ -27,6 +38,7 @@ import {
   type SheetSize
 } from './layout'
 import { MontagePreview } from './MontagePreview'
+import { MontagePageRangeError, type PdfPageMode } from './pdfPages'
 
 const panel = 'ui-glass-surface min-w-0 space-y-3 rounded-xl border p-4'
 const selectClass =
@@ -66,11 +78,13 @@ function NumberField({
 
 export function MontagePage({
   draft,
+  fileInput,
   onDraftChange,
   onNavigate,
   ...drop
 }: ToolFileDropProps & {
   draft: MontageDraft
+  fileInput: RefObject<HTMLInputElement>
   onDraftChange: Dispatch<SetStateAction<MontageDraft>>
   onNavigate: (route: AppRoute) => void
 }): JSX.Element {
@@ -81,10 +95,12 @@ export function MontagePage({
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState<'import' | 'page' | 'export' | null>(null)
-  const [importAllPdfPages, setImportAllPdfPages] = useState(false)
+  const [pdfPageMode, setPdfPageMode] = useState<PdfPageMode>('all')
+  const [pdfPageRange, setPdfPageRange] = useState('')
+  const [pageRangeError, setPageRangeError] = useState('')
+  const pageRangeHintId = useId()
   const [importProgress, setImportProgress] = useState({ completed: 0, total: 1 })
   const operation = useRef(0)
-  const fileInput = useRef<HTMLInputElement>(null)
   const selected = items.find((item) => item.id === selectedId) ?? items[0]
   const selectedIndex = items.indexOf(selected)
   const isCards = settings.mode === 'cards'
@@ -137,10 +153,15 @@ export function MontagePage({
 
   function changeArtworkSizing(item: MontageArtwork, mode: ArtworkSizeMode): void {
     const patch = setArtworkSizeMode(item, mode)
-    if (mode === 'custom' && isCards && item.sizeMode === 'layout') {
-      const quarterTurn = item.rotation === 90 || item.rotation === 270
-      patch.width = quarterTurn ? CARD_PRESET.height : CARD_PRESET.width
-      patch.height = quarterTurn ? CARD_PRESET.width : CARD_PRESET.height
+    if (mode === 'custom' && item.sizeMode === 'layout') {
+      const placement = layout?.sheets
+        .flatMap(({ placements }) => placements)
+        .find(({ itemId }) => itemId === item.id)
+      if (placement) {
+        const [width, height] = getArtworkSize(placement)
+        patch.width = width
+        patch.height = height
+      }
     }
     changeItem(item.id, patch)
   }
@@ -150,9 +171,15 @@ export function MontagePage({
     const current = ++operation.current
     setBusy('import')
     setError('')
+    setPageRangeError('')
     setImportProgress({ completed: 0, total: files.length })
     const added: MontageArtwork[] = []
     const failures: string[] = []
+    const rangeFailures: string[] = []
+    const pdfFiles = new Set(items.filter(({ kind }) => kind === 'pdf').map(({ file }) => file))
+    const maxPdfBytes = getPdfMemoryPolicy().maxInputBytes
+    let remainingPdfBytes = maxPdfBytes
+    for (const pdf of pdfFiles) remainingPdfBytes -= pdf.size
     for (const [index, file] of files.entries()) {
       if (current !== operation.current) return
       const remaining = MAX_MONTAGE_COPIES - usedCopies - added.length
@@ -160,31 +187,46 @@ export function MontagePage({
         failures.push(t('Use at most 1,000 placements per montage.'))
         break
       }
+      let selectedPages = 0
+      let importedPages = 0
+      let truncated = false
       try {
-        for await (const artwork of loadMontageArtwork(
-          file,
-          importAllPdfPages ? remaining : 1,
-          files.length > 20 || importAllPdfPages
-        )) {
+        for await (const artwork of loadMontageArtwork(file, {
+          mode: pdfPageMode,
+          range: pdfPageRange,
+          remaining,
+          pdfBytesLimit: pdfFiles.has(file) ? maxPdfBytes : remainingPdfBytes,
+          compactPreview: files.length > 20,
+          onPdfSelection: (total, limited) => {
+            selectedPages = total
+            truncated = limited
+            if (current === operation.current && files.length === 1)
+              setImportProgress({ completed: 0, total })
+          }
+        })) {
           if (current !== operation.current) return
           added.push(artwork)
-          if (files.length === 1 && importAllPdfPages && artwork.pageCount > 1) {
-            setImportProgress({
-              completed: artwork.page,
-              total: Math.min(artwork.pageCount, remaining)
-            })
+          if (artwork.kind === 'pdf' && !pdfFiles.has(file)) {
+            pdfFiles.add(file)
+            remainingPdfBytes -= file.size
           }
-          if (importAllPdfPages && artwork.page === remaining && artwork.pageCount > remaining)
-            failures.push(file.name + ' — ' + t('Use at most 1,000 placements per montage.'))
+          importedPages += 1
+          if (files.length === 1 && selectedPages > 0)
+            setImportProgress({ completed: importedPages, total: selectedPages })
         }
       } catch (cause) {
-        failures.push(
+        const messages = cause instanceof MontagePageRangeError ? rangeFailures : failures
+        messages.push(
           file.name +
             ' — ' +
             t(cause instanceof Error ? cause.message : 'Could not read the dropped files.')
         )
       }
       if (current !== operation.current) return
+      if (truncated) {
+        failures.push(file.name + ' — ' + t('Use at most 1,000 placements per montage.'))
+        break
+      }
       if (files.length > 1) setImportProgress({ completed: index + 1, total: files.length })
     }
     if (current !== operation.current) return
@@ -193,6 +235,7 @@ export function MontagePage({
       if (!selected) setSelectedId(added[0].id)
     }
     setError(failures.join('\n'))
+    setPageRangeError(rangeFailures.join('\n'))
     setBusy(null)
   }
 
@@ -453,6 +496,52 @@ export function MontagePage({
             }}
           >
             <h2 className="text-sm font-semibold">{t('Artwork')}</h2>
+            <label className="block min-w-0 space-y-1 text-xs font-medium">
+              <span>{t('PDF pages')}</span>
+              <select
+                className={selectClass}
+                value={pdfPageMode}
+                onChange={(event) => {
+                  setPdfPageMode(event.target.value as PdfPageMode)
+                  setPageRangeError('')
+                }}
+              >
+                <option value="all">{t('All pages')}</option>
+                <option value="first">{t('First page')}</option>
+                <option value="range">{t('Page range')}</option>
+              </select>
+            </label>
+            {pdfPageMode === 'range' && (
+              <div className="space-y-1">
+                <label className="block min-w-0 space-y-1 text-xs font-medium">
+                  <span>{t('Page range')}</span>
+                  <Input
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={pdfPageRange}
+                    placeholder="1-8;11-18"
+                    aria-describedby={pageRangeHintId}
+                    aria-invalid={Boolean(pageRangeError)}
+                    onChange={(event) => {
+                      setPdfPageRange(event.target.value)
+                      setPageRangeError('')
+                    }}
+                  />
+                </label>
+                <p
+                  id={pageRangeHintId}
+                  role={pageRangeError ? 'alert' : undefined}
+                  className={
+                    pageRangeError
+                      ? 'whitespace-pre-line break-words text-xs text-destructive'
+                      : 'text-xs text-muted-foreground'
+                  }
+                >
+                  {pageRangeError || t('Separate ranges with semicolons or commas.')}
+                </p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
                 <Upload aria-hidden="true" />{' '}
@@ -472,15 +561,6 @@ export function MontagePage({
                 }}
               />
             </div>
-            <label className="flex min-h-9 items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className={checkClass}
-                checked={importAllPdfPages}
-                onChange={(event) => setImportAllPdfPages(event.target.checked)}
-              />
-              {t('Import every PDF page as artwork')}
-            </label>
             {busy === 'import' && (
               <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
                 <progress
@@ -563,14 +643,14 @@ export function MontagePage({
                     <span>{t('Artwork sizing')}</span>
                     <select
                       className={selectClass}
-                      value={
-                        !isCards && selected.sizeMode === 'layout' ? 'original' : selected.sizeMode
-                      }
+                      value={selected.sizeMode}
                       onChange={(event) =>
                         changeArtworkSizing(selected, event.target.value as ArtworkSizeMode)
                       }
                     >
-                      {isCards && <option value="layout">{t('Preset size (88 × 56 mm)')}</option>}
+                      <option value="layout">
+                        {t(isCards ? 'Preset size (88 × 56 mm)' : 'Fit to sheet if needed')}
+                      </option>
                       <option value="original">{t('Use original size')}</option>
                       <option value="custom">{t('Custom artwork size')}</option>
                     </select>

@@ -1,3 +1,4 @@
+import { getAvailableThumbnail } from '../lib/thumbnailCache'
 import { useLanguage } from '@/i18n/useLanguage'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -23,7 +24,7 @@ export function PageInspectionDialog({
   const { t } = useLanguage()
 
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
-  const [previewUrl, setPreviewUrl] = useState(page.thumbnailUrl)
+  const [previewUrl, setPreviewUrl] = useState(getAvailableThumbnail(page.thumbnailUrl))
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [isRendering, setIsRendering] = useState(page.sourceType !== 'blank' && Boolean(source))
 
@@ -46,9 +47,9 @@ export function PageInspectionDialog({
 
   useEffect(() => {
     if (page.sourceType === 'blank' || !source) {
-      setPreviewUrl(page.thumbnailUrl)
+      setPreviewUrl(getAvailableThumbnail(page.thumbnailUrl))
       setPreviewError(
-        page.sourceType !== 'blank' && !page.thumbnailUrl
+        page.sourceType !== 'blank' && !getAvailableThumbnail(page.thumbnailUrl)
           ? 'The original source is not available for a full-quality preview.'
           : null
       )
@@ -162,7 +163,7 @@ export function PageInspectionDialog({
 
 export function BookletPageArtwork({
   page,
-  previewUrl = page.thumbnailUrl
+  previewUrl
 }: {
   page: BookletPage
   previewUrl?: string

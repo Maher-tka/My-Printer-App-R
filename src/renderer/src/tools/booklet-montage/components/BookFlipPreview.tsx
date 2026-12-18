@@ -3,54 +3,27 @@ import {
   Component,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode
 } from 'react'
-import HTMLFlipBook from 'react-pageflip'
+import { mountBook, type FlipPoint, type PageFlipApi } from '../lib/bookFlipEngine'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { usePerformanceSettings } from '@/performance/usePerformanceSettings'
 import { getPerformanceBadgeTone, shouldRequireManual3dLoad } from '@/performance/renderQuality'
 import type { BookletPage, BookletSource, SheetSettings } from '../types'
-import {
-  clearPagePreviewCache,
-  getBookPageAspectRatio,
-  releasePagePreviewUrl,
-  renderPagePreview
-} from '../lib/pagePreviewRenderer'
+import { getBookPageAspectRatio } from '../lib/pagePreviewRenderer'
 import { BookFlipPage } from './BookFlipPage'
 
 interface BookFlipPreviewProps {
   orderedPages: BookletPage[]
   sources: BookletSource[]
   settings: SheetSettings
-}
-
-interface PageFlipApi {
-  flipNext: (corner?: 'top' | 'bottom') => void
-  flipPrev: (corner?: 'top' | 'bottom') => void
-  turnToPage: (pageIndex: number) => void
-  getCurrentPageIndex: () => number
-  startUserTouch?: (point: FlipPoint) => void
-  userMove?: (point: FlipPoint, isTouch: boolean) => void
-  userStop?: (point: FlipPoint, isSwipe?: boolean) => void
-}
-
-interface FlipBookRef {
-  pageFlip: () => PageFlipApi | undefined
-}
-
-interface FlipPoint {
-  x: number
-  y: number
-}
-
-interface FlipEvent {
-  data?: number
 }
 
 interface BookFlipErrorBoundaryProps {
@@ -71,45 +44,32 @@ export function BookFlipPreview({
       [...orderedPages].sort((first, second) => first.currentOrderIndex - second.currentOrderIndex),
     [orderedPages]
   )
-  const pageKey = useMemo(
-    () => pages.map((page) => `${page.id}:${page.thumbnailUrl ?? 'blank'}`).join('|'),
-    [pages]
-  )
+  const pageKey = useMemo(() => pages.map((page) => page.id).join('|'), [pages])
 
   return (
     <BookFlipErrorBoundary key={pageKey}>
-      <BookFlipPreviewContent
-        orderedPages={pages}
-        pageKey={pageKey}
-        settings={settings}
-        sources={sources}
-      />
+      <BookFlipPreviewContent orderedPages={pages} settings={settings} sources={sources} />
     </BookFlipErrorBoundary>
   )
 }
 
 function BookFlipPreviewContent({
   orderedPages,
-  pageKey,
   settings,
   sources
 }: {
   orderedPages: BookletPage[]
-  pageKey: string
   settings: SheetSettings
   sources: BookletSource[]
 }): JSX.Element {
   const { t } = useLanguage()
 
-  const bookRef = useRef<FlipBookRef | null>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const bookRef = useRef<PageFlipApi | null>(null)
   const rtlInteractionRef = useRef<HTMLDivElement | null>(null)
   const rtlPointerIdRef = useRef<number | null>(null)
-  const previewUrlsRef = useRef<Record<string, string>>({})
   const { settings: performanceSettings } = usePerformanceSettings()
   const [currentPageIndex, setCurrentPageIndex] = useState(0)
-  const [previewsReady, setPreviewsReady] = useState(false)
-  const [previewError, setPreviewError] = useState<string | null>(null)
-  const [previewUrlsByPageId, setPreviewUrlsByPageId] = useState<Record<string, string>>({})
   const [load3dRequested, setLoad3dRequested] = useState(false)
   const dimensions = useMemo(
     () => getFlipPageDimensions(settings, orderedPages[0]),
@@ -126,124 +86,27 @@ function BookFlipPreviewContent({
   )
   const shouldWaitForManual3dLoad =
     shouldRequireManual3dLoad(projectInfo, performanceSettings) && !load3dRequested
-  const previewUrlsKey = useMemo(
-    () =>
-      orderedPages
-        .map((page) => `${page.id}:${previewUrlsByPageId[page.id] ?? 'pending'}`)
-        .join('|'),
-    [orderedPages, previewUrlsByPageId]
-  )
-  const bookRenderKey = `${pageKey}:${previewUrlsKey}:${dimensions.width}x${dimensions.height}:${settings.readingDirection}:${settings.scaleMode}:${performanceSettings.preset}`
-
-  useEffect(() => {
-    setCurrentPageIndex(0)
-  }, [bookRenderKey])
 
   useEffect(() => {
     setLoad3dRequested(false)
-  }, [pageKey, performanceSettings.preset])
+  }, [performanceSettings.preset])
 
-  useEffect(() => {
-    previewUrlsRef.current = previewUrlsByPageId
-  }, [previewUrlsByPageId])
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    if (!host || shouldWaitForManual3dLoad || !orderedPages.length) return
+    const { book, dispose } = mountBook(
+      host,
+      dimensions.width,
+      dimensions.height,
+      setCurrentPageIndex
+    )
+    bookRef.current = book
     return () => {
-      for (const url of Object.values(previewUrlsRef.current)) {
-        releasePagePreviewUrl(url)
-      }
-
-      previewUrlsRef.current = {}
-      void clearPagePreviewCache()
+      bookRef.current = null
+      rtlPointerIdRef.current = null
+      dispose()
     }
-  }, [])
-
-  useEffect(() => {
-    let canceled = false
-    const abortController = new AbortController()
-
-    if (orderedPages.length === 0 || shouldWaitForManual3dLoad) {
-      setPreviewsReady(true)
-      setPreviewError(null)
-      setPreviewUrlsByPageId((current) => {
-        for (const url of Object.values(current)) {
-          releasePagePreviewUrl(url)
-        }
-
-        return {}
-      })
-
-      return () => {
-        canceled = true
-        abortController.abort()
-      }
-    }
-
-    setPreviewsReady(false)
-    setPreviewError(null)
-
-    async function renderPreviews(): Promise<void> {
-      const entries: Array<readonly [string, string]> = []
-
-      for (const page of orderedPages) {
-        if (canceled) {
-          return
-        }
-
-        const source = page.sourceId ? sourceMap.get(page.sourceId) : undefined
-        const url = await renderPagePreview(page, source, {
-          quality: 'fullPage3d',
-          targetWidthPx: dimensions.width * getPreviewPixelScale(),
-          targetHeightPx: dimensions.height * getPreviewPixelScale(),
-          scaleMode: settings.scaleMode,
-          signal: abortController.signal
-        })
-
-        entries.push([page.id, url] as const)
-        setPreviewUrlsByPageId((current) => ({ ...current, [page.id]: url }))
-      }
-
-      if (!canceled) {
-        if (canceled) {
-          return
-        }
-
-        const nextUrls = Object.fromEntries(entries)
-
-        setPreviewUrlsByPageId((current) => {
-          for (const [pageId, url] of Object.entries(current)) {
-            if (nextUrls[pageId] !== url) {
-              releasePagePreviewUrl(url)
-            }
-          }
-
-          return nextUrls
-        })
-        setPreviewsReady(true)
-      }
-    }
-
-    renderPreviews().catch((error) => {
-      if (canceled) {
-        return
-      }
-
-      setPreviewError(getPreviewErrorMessage(error))
-      setPreviewsReady(false)
-    })
-
-    return () => {
-      canceled = true
-      abortController.abort()
-    }
-  }, [
-    dimensions.height,
-    dimensions.width,
-    orderedPages,
-    settings.scaleMode,
-    shouldWaitForManual3dLoad,
-    sourceMap
-  ])
+  }, [dimensions.width, dimensions.height, orderedPages.length, shouldWaitForManual3dLoad, isRtl])
 
   const getRtlPointerPoint = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): FlipPoint | null => {
@@ -269,11 +132,11 @@ function BookFlipPreviewContent({
 
   const handleRtlPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!isRtl || !previewsReady) {
+      if (!isRtl) {
         return
       }
 
-      const flip = bookRef.current?.pageFlip()
+      const flip = bookRef.current
       const point = getRtlPointerPoint(event)
 
       if (!flip?.startUserTouch || !point) {
@@ -286,7 +149,7 @@ function BookFlipPreviewContent({
       event.currentTarget.setPointerCapture(event.pointerId)
       flip.startUserTouch(point)
     },
-    [getRtlPointerPoint, isRtl, previewsReady]
+    [getRtlPointerPoint, isRtl]
   )
 
   const handleRtlPointerMove = useCallback(
@@ -295,7 +158,7 @@ function BookFlipPreviewContent({
         return
       }
 
-      const flip = bookRef.current?.pageFlip()
+      const flip = bookRef.current
       const point = getRtlPointerPoint(event)
 
       if (!flip?.userMove || !point) {
@@ -315,7 +178,7 @@ function BookFlipPreviewContent({
         return
       }
 
-      const flip = bookRef.current?.pageFlip()
+      const flip = bookRef.current
       const point = getRtlPointerPoint(event)
 
       event.preventDefault()
@@ -351,8 +214,9 @@ function BookFlipPreviewContent({
     )
   }
 
+  const pixelScale = getPreviewPixelScale()
   const canGoPrevious = currentPageIndex > 0
-  const canGoNext = currentPageIndex < orderedPages.length - 1
+  const canGoNext = currentPageIndex + (currentPageIndex === 0 ? 1 : 2) < orderedPages.length
 
   if (shouldWaitForManual3dLoad) {
     return (
@@ -407,7 +271,7 @@ function BookFlipPreviewContent({
             variant="outline"
             size="sm"
             onClick={() => {
-              bookRef.current?.pageFlip()?.turnToPage(0)
+              bookRef.current?.turnToPage(0)
               setCurrentPageIndex(0)
             }}
             disabled={!canGoPrevious}
@@ -419,7 +283,7 @@ function BookFlipPreviewContent({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => bookRef.current?.pageFlip()?.flipPrev(isRtl ? 'top' : 'bottom')}
+            onClick={() => bookRef.current?.flipPrev(isRtl ? 'top' : 'bottom')}
             disabled={!canGoPrevious}
           >
             <ChevronLeft data-icon="inline-start" />
@@ -428,7 +292,7 @@ function BookFlipPreviewContent({
           <Button
             type="button"
             size="sm"
-            onClick={() => bookRef.current?.pageFlip()?.flipNext(isRtl ? 'top' : 'bottom')}
+            onClick={() => bookRef.current?.flipNext(isRtl ? 'top' : 'bottom')}
             disabled={!canGoNext}
           >
             {t('Next Page')}
@@ -439,108 +303,61 @@ function BookFlipPreviewContent({
 
       <div className="min-h-[660px] overflow-visible bg-[radial-gradient(circle_at_center,#ffffff_0%,#eef3f8_52%,#dce5ef_100%)] p-6">
         <div className="mx-auto flex w-full min-w-0 flex-col items-center justify-center gap-4">
-          {!previewsReady ? (
-            <div className="grid h-[560px] w-[760px] place-items-center rounded-lg border border-dashed bg-white/70 text-sm font-medium text-slate-600">
-              {previewError
-                ? t('Interactive book preview unavailable. Use Montage View for print accuracy.')
-                : 'Preparing interactive book preview...'}
-            </div>
-          ) : (
+          <div
+            className="relative rounded-xl bg-slate-900/5 p-8 shadow-[0_28px_90px_rgba(15,23,42,0.18)]"
+            style={{
+              minWidth: dimensions.width * 2 + 96,
+              minHeight: dimensions.height + 80
+            }}
+          >
             <div
-              className="relative rounded-xl bg-slate-900/5 p-8 shadow-[0_28px_90px_rgba(15,23,42,0.18)]"
+              className="book-flip-direction-stage relative shadow-[0_20px_70px_rgba(15,23,42,0.18)]"
               style={{
-                minWidth: dimensions.width * 2 + 96,
-                minHeight: dimensions.height + 80
+                width: dimensions.width * 2,
+                height: dimensions.height,
+                margin: '0 auto',
+                transform: isRtl ? 'scaleX(-1)' : undefined,
+                transformOrigin: 'center center'
               }}
+              data-reading-direction={settings.readingDirection}
             >
+              <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-px -translate-x-1/2 bg-black/15" />
               <div
-                className="book-flip-direction-stage relative shadow-[0_20px_70px_rgba(15,23,42,0.18)]"
-                style={{
-                  width: dimensions.width * 2,
-                  height: dimensions.height,
-                  margin: '0 auto',
-                  transform: isRtl ? 'scaleX(-1)' : undefined,
-                  transformOrigin: 'center center'
-                }}
-                data-reading-direction={settings.readingDirection}
+                ref={hostRef}
+                className="book-flip-instance"
+                style={{ width: dimensions.width * 2, height: dimensions.height, margin: '0 auto' }}
               >
-                <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-px -translate-x-1/2 bg-black/15" />
-                <HTMLFlipBook
-                  key={bookRenderKey}
-                  ref={bookRef}
-                  className="book-flip-instance"
-                  style={{
-                    width: dimensions.width * 2,
-                    height: dimensions.height,
-                    margin: '0 auto'
-                  }}
-                  startPage={0}
-                  size="fixed"
-                  width={dimensions.width}
-                  height={dimensions.height}
-                  minWidth={dimensions.width}
-                  maxWidth={dimensions.width}
-                  minHeight={dimensions.height}
-                  maxHeight={dimensions.height}
-                  drawShadow
-                  flippingTime={760}
-                  usePortrait={false}
-                  startZIndex={10}
-                  autoSize={false}
-                  maxShadowOpacity={0.42}
-                  showCover
-                  mobileScrollSupport={false}
-                  clickEventForward
-                  useMouseEvents
-                  swipeDistance={14}
-                  showPageCorners
-                  disableFlipByClick={false}
-                  renderOnlyPageLengthChange={false}
-                  onFlip={(event: FlipEvent) => {
-                    if (typeof event.data === 'number') {
-                      setCurrentPageIndex(event.data)
-                    }
-                  }}
-                  onInit={(event: FlipEvent) => {
-                    if (typeof event.data === 'number') {
-                      setCurrentPageIndex(event.data)
-                    }
-                  }}
-                  onUpdate={() => {
-                    const nextPage = bookRef.current?.pageFlip()?.getCurrentPageIndex() ?? 0
-                    setCurrentPageIndex(nextPage)
-                  }}
-                >
-                  {orderedPages.map((page, index) => (
-                    <BookFlipPage
-                      key={page.id}
-                      page={page}
-                      pageNumber={index + 1}
-                      previewUrl={previewUrlsByPageId[page.id] ?? page.thumbnailUrl}
-                      readingDirection={settings.readingDirection}
-                      scaleMode={settings.scaleMode}
-                      width={dimensions.width}
-                      height={dimensions.height}
-                    />
-                  ))}
-                </HTMLFlipBook>
-                {isRtl && (
-                  <div
-                    ref={rtlInteractionRef}
-                    aria-label="RTL book page drag surface"
-                    className="absolute inset-0 z-30 cursor-grab touch-none active:cursor-grabbing"
-                    data-rtl-flip-input="true"
-                    role="presentation"
-                    style={{ touchAction: 'none' }}
-                    onPointerDown={handleRtlPointerDown}
-                    onPointerMove={handleRtlPointerMove}
-                    onPointerUp={stopRtlPointerDrag}
-                    onPointerCancel={stopRtlPointerDrag}
+                {orderedPages.map((page, index) => (
+                  <BookFlipPage
+                    key={page.id}
+                    page={page}
+                    pageNumber={index + 1}
+                    source={page.sourceId ? sourceMap.get(page.sourceId) : undefined}
+                    active={index >= currentPageIndex - 2 && index <= currentPageIndex + 3}
+                    pixelScale={pixelScale}
+                    readingDirection={settings.readingDirection}
+                    scaleMode={settings.scaleMode}
+                    width={dimensions.width}
+                    height={dimensions.height}
                   />
-                )}
+                ))}
               </div>
+              {isRtl && (
+                <div
+                  ref={rtlInteractionRef}
+                  aria-label="RTL book page drag surface"
+                  className="absolute inset-0 z-30 cursor-grab touch-none active:cursor-grabbing"
+                  data-rtl-flip-input="true"
+                  role="presentation"
+                  style={{ touchAction: 'none' }}
+                  onPointerDown={handleRtlPointerDown}
+                  onPointerMove={handleRtlPointerMove}
+                  onPointerUp={stopRtlPointerDrag}
+                  onPointerCancel={stopRtlPointerDrag}
+                />
+              )}
             </div>
-          )}
+          </div>
 
           <p className="max-w-xl text-center text-sm text-slate-600">
             Drag a page corner or page edge with the mouse, then release it to flip.
@@ -604,10 +421,6 @@ function getPreviewPixelScale(): number {
   }
 
   return Math.max(1.5, Math.min(window.devicePixelRatio || 2, 2))
-}
-
-function getPreviewErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Could not render 3D book previews.'
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

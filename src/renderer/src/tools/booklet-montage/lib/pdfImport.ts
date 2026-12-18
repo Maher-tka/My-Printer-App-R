@@ -100,13 +100,15 @@ export async function importPdfFile(
 
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       assertNotCanceled(signal)
-      reportProgress(onProgress, {
-        phase: 'loading-page',
-        current: pageNumber,
-        total: pageCount,
-        message: `Loading page ${pageNumber} of ${pageCount}`,
-        warning
-      })
+      const thumbnail = thumbnailIndexSet.has(pageNumber - 1)
+      if (thumbnail || pageNumber === 1 || pageNumber % 32 === 0 || pageNumber === pageCount)
+        reportProgress(onProgress, {
+          phase: 'loading-page',
+          current: pageNumber,
+          total: pageCount,
+          message: `Loading page ${pageNumber} of ${pageCount}`,
+          warning
+        })
 
       let page: PDFPageProxy | undefined
       try {
@@ -133,7 +135,7 @@ export async function importPdfFile(
 
         pages.push(importedPage)
 
-        if (thumbnailIndexSet.has(pageNumber - 1)) {
+        if (thumbnail) {
           thumbnailAttempts += 1
           reportProgress(onProgress, {
             phase: 'generating-thumbnails',
@@ -180,12 +182,15 @@ export async function importPdfFile(
         page?.cleanup()
       }
 
-      await yieldAfterChunk(pageNumber, batchSize)
-      if (pageNumber % batchSize === 0 || pageNumber === pageCount) {
-        pdf.cleanup()
+      // Metadata-only pages don't create rendering resources. A document
+      // cleanup walks all visited pages and gets expensive on long books.
+      await yieldAfterChunk(pageNumber, thumbnail ? batchSize : 64)
+      if (thumbnail && thumbnailAttempts % batchSize === 0 && pageNumber < pageCount) {
+        await pdf.cleanup()
       }
     }
 
+    assertNotCanceled(signal)
     reportProgress(onProgress, {
       phase: 'done',
       current: pageCount,

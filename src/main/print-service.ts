@@ -221,6 +221,8 @@ function sanitizeFileName(fileName: string): string {
 }
 
 function toBuffer(bytes: PdfPrintBytes): Buffer {
+  if (bytes instanceof Uint8Array)
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes instanceof ArrayBuffer) return Buffer.from(bytes)
   return Buffer.from(bytes)
 }

@@ -1,4 +1,5 @@
 import {
+  concatTransformationMatrix,
   degrees,
   PDFDocument,
   PDFName,
@@ -14,11 +15,16 @@ import {
 } from 'pdf-lib'
 import { saveGeneratedPdf } from '../../pdf/saveGeneratedPdf'
 import { CARD_CROP_LINE_WIDTH_PT } from '../card-montage/lib/cropMarks'
-import { createCardJpegPdf } from '../card-montage/lib/jpegArtwork'
+import { createCardJpegDocument } from '../card-montage/lib/jpegArtwork'
 import { cardPdfBounds } from '../card-montage/lib/pdfBounds'
 import { cutSpotOperators, installCutSpot } from '../cutter-montage/lib/pdfProductionLayers'
 import type { MontageArtwork } from './artwork'
 import { getArtworkSize, type MontageLayout } from './layout'
+
+export type MontageSource = Pick<MontageArtwork, 'id' | 'file' | 'kind' | 'page' | 'contour'> & {
+  flipX?: boolean
+  flipY?: boolean
+}
 
 type Asset =
   | { kind: 'pdf'; content: PDFEmbeddedPage; rotation: number }
@@ -28,9 +34,9 @@ const pt = (mm: number): number => (mm * 72) / 25.4
 
 async function embedArtwork(
   doc: PDFDocument,
-  items: MontageArtwork[]
+  items: MontageSource[]
 ): Promise<Map<string, Asset | undefined>> {
-  const byFile = new Map<File, MontageArtwork[]>()
+  const byFile = new Map<File, MontageSource[]>()
   for (const item of items) {
     const group = byFile.get(item.file)
     if (group) group.push(item)
@@ -43,12 +49,14 @@ async function embedArtwork(
       const kind = group[0].kind
       if (kind === 'png') {
         const content = await doc.embedPng(bytes)
+        // Compress this source now so decoded RGBA planes can be collected
+        // before loading the next large image in a roll job.
+        await content.embed()
         for (const item of group) assets.set(item.id, { kind: 'image', content, rotation: 0 })
         continue
       }
-      const source = await PDFDocument.load(
-        kind === 'jpeg' ? await createCardJpegPdf(bytes) : bytes
-      )
+      const source =
+        kind === 'jpeg' ? await createCardJpegDocument(bytes) : await PDFDocument.load(bytes)
       const pageNumbers = [...new Set(group.map((item) => item.page))]
       const pages = pageNumbers
         .map((number) => ({ number, page: source.getPage(number - 1) }))
@@ -82,7 +90,8 @@ async function embedArtwork(
 
 export async function exportMontagePdf(
   layout: MontageLayout,
-  artwork: MontageArtwork[]
+  artwork: MontageSource[],
+  title = 'Montage'
 ): Promise<Uint8Array> {
   if (!layout.sheets.length || layout.unplaced.length)
     throw new Error('Resolve the layout before exporting.')
@@ -111,8 +120,25 @@ export async function exportMontagePdf(
         height: pt(height),
         rotate: degrees(-rotation)
       }
+      // Mirror in sheet coordinates around this placement's center. The
+      // source page rotation and any embedded EXIF transform stay intact.
+      const { flipX, flipY } = items.get(placement.itemId)!
+      if (flipX || flipY) {
+        page.pushOperators(
+          pushGraphicsState(),
+          concatTransformationMatrix(
+            flipX ? -1 : 1,
+            0,
+            0,
+            flipY ? -1 : 1,
+            flipX ? pt(2 * left + visibleWidth) : 0,
+            flipY ? pt(2 * bottom + visibleHeight) : 0
+          )
+        )
+      }
       if (asset.kind === 'pdf') page.drawPage(asset.content, options)
       else page.drawImage(asset.content, options)
+      if (flipX || flipY) page.pushOperators(popGraphicsState())
     }
 
     const contours = sheet.placements.filter(({ itemId }) => items.get(itemId)?.contour)
@@ -130,7 +156,7 @@ export async function exportMontagePdf(
       )
     page.pushOperators(popGraphicsState())
   }
-  doc.setTitle('Montage')
+  doc.setTitle(title)
   doc.setCreator('My Printer App by Maher Tka')
   return saveGeneratedPdf(doc)
 }

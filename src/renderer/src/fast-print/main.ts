@@ -123,7 +123,7 @@ async function run(): Promise<void> {
           await destroyPdfDocument(pdf)
           pdf = undefined
           const file = index === documentIndex ? source : await window.fastPrint.file(index)
-          if (file.extension === '.pdf') pdf = await loadPdfDocument(new Uint8Array(file.bytes))
+          if (file.extension === '.pdf') pdf = await loadPdfDocument(file.bytes)
           else image = await createImageBitmap(new Blob([new Uint8Array(file.bytes)]))
           loadedIndex = index
         }

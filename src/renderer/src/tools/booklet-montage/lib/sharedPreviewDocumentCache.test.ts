@@ -72,6 +72,40 @@ assert.equal(
 await cache.clear()
 assert.equal(nextDocument.destroyed, 1)
 assert.equal(recovered.destroyed, 1)
+
+const bounded = new SharedPreviewDocumentCache<Document>(2)
+const active = document()
+const old = document()
+const latest = document()
+const finishRender = deferred<void>()
+const started = deferred<void>()
+const render = bounded.withDocument(
+  'rendering',
+  async () => active,
+  async () => {
+    started.resolve()
+    await finishRender.promise
+  }
+)
+await started.promise
+await bounded.withDocument(
+  'old',
+  async () => old,
+  async () => {}
+)
+await bounded.withDocument(
+  'latest',
+  async () => latest,
+  async () => {}
+)
+assert.equal(active.destroyed, 0, 'the oldest document is still rendering')
+assert.equal(old.destroyed, 1, 'idle workers are retired when the cache fills')
+assert.equal(latest.destroyed, 0)
+finishRender.resolve()
+await render
+await bounded.clear()
+assert.equal(active.destroyed, 1)
+assert.equal(latest.destroyed, 1)
 console.log(
   'Shared preview document loading, clearing, stale-request isolation, and retry tests passed.'
 )

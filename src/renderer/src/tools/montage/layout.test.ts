@@ -112,9 +112,36 @@ assert.deepEqual(
   [190, 260]
 )
 assert.deepEqual(getArtworkSize(rotated.sheets[0].placements[0]), [260, 190])
-const locked = arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [{ ...portrait, rotation: 0 }])
+const locked = arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [
+  { ...portrait, rotation: 0, sizeMode: 'original' }
+])
 assert.equal(locked.unplaced[0].id, portrait.id)
 assert.equal(locked.sheets.length, 0)
+const roundedA4 = artwork('rounded A4 PDF', (595.28 * 25.4) / 72, (842 * 25.4) / 72)
+const a4Pdf = arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [roundedA4])
+const [fittedPage] = a4Pdf.sheets[0].placements
+assert.equal(a4Pdf.fittedCount, 1)
+assert.equal(a4Pdf.unplaced.length, 0)
+assert.ok(fittedPage.width <= 210 && fittedPage.height <= 297)
+assert.ok(
+  Math.abs(fittedPage.width / fittedPage.height - roundedA4.width / roundedA4.height) < 1e-10
+)
+assert.equal(
+  arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [{ ...roundedA4, sizeMode: 'original' }]).unplaced
+    .length,
+  1
+)
+const mixedPages = arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [
+  artwork('first PDF page', 200, 280),
+  roundedA4
+])
+assert.deepEqual(
+  mixedPages.sheets.map(({ placements }) => placements[0].itemId),
+  ['first PDF page', roundedA4.id]
+)
+const rotatedToFit = arrangeMontage(DEFAULT_MONTAGE_SETTINGS, [artwork('landscape PDF', 350, 200)])
+assert.equal(rotatedToFit.sheets[0].placements[0].rotation, 90)
+assert.equal(rotatedToFit.sheets[0].placements[0].height, 297)
 const compactA4 = arrangeMontage({ ...DEFAULT_MONTAGE_SETTINGS, gapX: 10, gapY: 1, margin: 5 }, [
   artwork('two designs', 80, 55, 2)
 ])

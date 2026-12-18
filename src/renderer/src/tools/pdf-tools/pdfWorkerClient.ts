@@ -1,4 +1,4 @@
-import type { PageOverlay } from './pdfOperations'
+import type { PageOverlay, SplitPartWriter } from './pdfOperations'
 import { getRustLayoutModule } from '../../rust-layout/engine'
 import type { GeneratedPdfEncodeRequest, PdfPageRebuildRequest } from '../../../../shared/pdf-files'
 export type PdfWorkerRequest =
@@ -7,13 +7,19 @@ export type PdfWorkerRequest =
   | { operation: 'overlay'; bytes: Uint8Array; overlays: PageOverlay[] }
 
 export type PdfWorkerInput =
-  | (PdfWorkerRequest & { rustLayout?: WebAssembly.Module; nativeEncoder: boolean })
+  | (PdfWorkerRequest & {
+      rustLayout?: WebAssembly.Module
+      nativeEncoder: boolean
+      streamParts: boolean
+    })
   | { encodedPdf: Uint8Array | null }
+  | { partWritten: true }
 
 export function runPdfWorker(
   request: PdfWorkerRequest & { operation: 'split' },
   signal?: AbortSignal,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  writePart?: SplitPartWriter
 ): Promise<Uint8Array[]>
 export function runPdfWorker(
   request: Exclude<PdfWorkerRequest, { operation: 'split' }>,
@@ -23,7 +29,8 @@ export function runPdfWorker(
 export async function runPdfWorker(
   request: PdfWorkerRequest,
   signal?: AbortSignal,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  writePart?: SplitPartWriter
 ): Promise<Uint8Array | Uint8Array[]> {
   signal?.throwIfAborted()
   const api = typeof window === 'undefined' ? undefined : window.printerApp?.pdf
@@ -51,6 +58,11 @@ export async function runPdfWorker(
     const rebuilt = await tryNative(() => api.rebuildPages!(request), signal)
     if (rebuilt?.length) {
       const completed = request.operation === 'merge' ? request.inputs.length : rebuilt.length
+      if (request.operation === 'split' && writePart && completed > 1) {
+        for (const [index, bytes] of rebuilt.entries()) await writePart(bytes, index)
+        onProgress?.(completed, completed)
+        return []
+      }
       onProgress?.(completed, completed)
       return request.operation === 'merge' ? rebuilt[0] : rebuilt
     }
@@ -61,6 +73,7 @@ export async function runPdfWorker(
       type: 'module'
     })
     let active = true
+    let writing: Promise<void> | undefined
     const cleanup = (): void => {
       active = false
       signal?.removeEventListener('abort', cancel)
@@ -68,14 +81,35 @@ export async function runPdfWorker(
     }
     const cancel = (): void => {
       cleanup()
-      reject(new DOMException('Operation canceled.', 'AbortError'))
+      const canceled = () => reject(new DOMException('Operation canceled.', 'AbortError'))
+      // Let the in-flight write settle so its temporary file can be discarded.
+      if (writing) void writing.then(canceled, canceled)
+      else canceled()
     }
     signal?.addEventListener('abort', cancel, { once: true })
     worker.onmessage = ({ data }) => {
+      if (data.part && writePart) {
+        writing = writePart(data.part, data.index)
+        void writing.then(
+          () => {
+            writing = undefined
+            if (active) worker.postMessage({ partWritten: true } satisfies PdfWorkerInput)
+          },
+          (error) => {
+            cleanup()
+            reject(error)
+          }
+        )
+        return
+      }
       if (data.encodePdf) {
         const request: GeneratedPdfEncodeRequest = data.encodePdf
         const reply = (encodedPdf: Uint8Array | null) => {
-          if (active) worker.postMessage({ encodedPdf } satisfies PdfWorkerInput)
+          if (active)
+            worker.postMessage(
+              { encodedPdf } satisfies PdfWorkerInput,
+              encodedPdf ? [encodedPdf.buffer as ArrayBuffer] : []
+            )
         }
         void Promise.resolve()
           .then(() => api?.encodeGenerated?.(request) ?? null)
@@ -96,7 +130,11 @@ export async function runPdfWorker(
     }
     try {
       const rustLayout = request.operation === 'split' ? getRustLayoutModule() : undefined
-      const message = { ...request, nativeEncoder: Boolean(api?.encodeGenerated) }
+      const message = {
+        ...request,
+        nativeEncoder: Boolean(api?.encodeGenerated),
+        streamParts: Boolean(writePart)
+      }
       if (rustLayout) {
         try {
           worker.postMessage({ ...message, rustLayout })
@@ -105,7 +143,21 @@ export async function runPdfWorker(
           if (!(error instanceof DOMException && error.name === 'DataCloneError')) throw error
         }
       }
-      worker.postMessage(message)
+      // Editor overlays are generated for this job only. Keep the user's
+      // source intact while moving the compressed overlays into the worker.
+      const transfers =
+        request.operation === 'overlay'
+          ? [
+              ...new Set(
+                request.overlays
+                  .map(({ png }) => png.buffer)
+                  .filter(
+                    (buffer) => buffer !== request.bytes.buffer && buffer instanceof ArrayBuffer
+                  )
+              )
+            ]
+          : []
+      worker.postMessage(message, transfers as ArrayBuffer[])
     } catch (error) {
       cleanup()
       reject(error)

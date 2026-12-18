@@ -174,11 +174,6 @@
   .application-frame[data-route='dashboard']::before {
     background: linear-gradient(135deg, var(--ui-shell-sheen), transparent 54%);
   }
-  .application-frame[data-route='dashboard'] .dashboard-header-icon,
-  .application-frame[data-route='dashboard'] .dashboard-account-button {
-    box-shadow: var(--ui-shadow-panel);
-    border: 1px solid var(--ui-shell-edge);
-  }
   html[data-performance-preset='low-end'] .application-frame[data-route='dashboard'] {
     background: var(--ui-shell-frame);
     box-shadow: none;
@@ -225,39 +220,49 @@
     outline-offset: 2px;
     box-shadow: none;
   }
-  .dashboard-topbar {
-    height: var(--ui-header-height);
-    background: transparent;
+  .workspace-topbar {
+    container-type: inline-size;
   }
-  .dashboard-brand-name {
-    font-size: 21px;
-    font-weight: 400;
-    letter-spacing: -0.025em;
-    color: var(--ui-accent);
+  .workspace-search {
+    flex: 0 1 340px;
   }
-  .dashboard-header-icon {
-    display: inline-grid;
-    width: 42px;
-    height: 42px;
-    place-items: center;
-    border-radius: 50%;
-    border: 0;
-    background: var(--ui-surface);
-    color: var(--ui-accent);
+  .workspace-link > span {
+    display: none;
   }
-  .dashboard-header-icon:hover {
-    background: var(--ui-surface-strong);
+  @container (min-width: 1120px) {
+    .workspace-topbar:not([data-local-import]) .workspace-link {
+      width: auto;
+      padding-inline: 12px;
+    }
+    .workspace-topbar:not([data-local-import]) .workspace-link > span {
+      display: inline;
+    }
   }
-  .dashboard-account-button {
-    display: inline-flex;
-    width: 42px;
-    height: 42px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--ui-surface);
+  @container (max-width: 1080px) {
+    .workspace-brand:has(.workspace-location) > span:first-child {
+      display: none;
+    }
+    .workspace-location {
+      border: none;
+      padding: 0;
+    }
+    .workspace-search {
+      flex-basis: 236px;
+    }
   }
-  @media (min-width: 1600px) {
+  @container (max-width: 865px) {
+    .workspace-search {
+      flex: none;
+      width: 36px;
+      justify-content: center;
+      padding: 0;
+      margin-inline-start: auto;
+    }
+    .workspace-search :is(span, kbd) {
+      display: none;
+    }
+  }
+  @media (min-width: 1600px) and (min-height: 960px) {
     .desktop-atmosphere[data-route='dashboard'] {
       padding: 24px 32px;
     }

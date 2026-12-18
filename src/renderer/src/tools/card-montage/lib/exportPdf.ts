@@ -13,7 +13,7 @@ import type { CardArtwork, CardMontageSettings } from '../types'
 import { getCardLayout } from './layout'
 import { assertCardFontsEmbedded } from './pdfFonts'
 import { CARD_CROP_LINE_WIDTH_PT } from './cropMarks'
-import { createCardJpegPdf } from './jpegArtwork'
+import { createCardJpegDocument } from './jpegArtwork'
 import { artworkBytes } from '../../sequential-number/lib/artwork'
 import { cardPdfBounds } from './pdfBounds'
 
@@ -78,16 +78,18 @@ export async function exportCardMontagePdf(
         }
         assets.push({ asset, rotation, kind: 'pdf', side })
       }
-    } else if (sideArtwork.kind === 'png')
+    } else if (sideArtwork.kind === 'png') {
+      const asset = await doc.embedPng(artworkBytes(sideArtwork.bytesBase64))
+      await asset.embed()
       assets.push({
-        asset: await doc.embedPng(sideArtwork.bytesBase64),
+        asset,
         rotation: 0,
         kind: 'image',
         side
       })
-    else if (sideArtwork.kind === 'jpeg') {
+    } else if (sideArtwork.kind === 'jpeg') {
       const [asset] = await doc.embedPdf(
-        await createCardJpegPdf(artworkBytes(sideArtwork.bytesBase64))
+        await createCardJpegDocument(artworkBytes(sideArtwork.bytesBase64))
       )
       assets.push({
         asset,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -51,14 +51,14 @@ import { PdfToolSettings } from './PdfToolSettings'
 import { PdfEditor, type PdfEditorHandle } from './PdfEditor'
 import { PdfOutputPreview } from './PdfOutputPreview'
 import { getPdfMemoryPolicy, refreshPdfMemoryPolicy } from './memoryPolicy'
-import { optionalPdfNativeCall } from './nativePdfBridge'
+import { optionalPdfNativeCall, readSelectedBytes } from './nativePdfBridge'
 import type { PdfPickerKind } from '../../../../shared/pdf-files'
 import './pdf-tools.css'
 
 interface PdfImportSource {
   name: string
   size: number
-  loadBytes: () => Promise<Uint8Array>
+  loadBytes: (signal: AbortSignal) => Promise<Uint8Array>
 }
 const browserFileSource = (file: File): PdfImportSource => ({
   name: file.name,
@@ -113,20 +113,29 @@ export function PdfToolsPage({
         .toLocaleLowerCase()
         .includes(query.toLocaleLowerCase().trim())
   )
-  const totalBytes = inputs.reduce((sum, input) => sum + input.bytes.length, 0)
-  const totalPages = inputs.reduce((sum, input) => sum + (input.pages ?? 0), 0)
-  let validation = ''
-  if (toolId === 'merge' && inputs.length < 2) validation = 'Add at least two PDF files to merge.'
-  try {
-    if (
-      inputs[0]?.pages &&
-      ['split', 'pdf-word', 'pdf-powerpoint', 'pdf-excel', 'pdf-jpg'].includes(toolId ?? '') &&
-      !(toolId === 'split' && options.splitMode === 'every')
-    )
-      parsePageGroups(options.ranges, inputs[0].pages)
-  } catch (error) {
-    validation = (error as Error).message
-  }
+  const outputSize = output && 'archiveId' in output ? output.size : (output?.bytes.length ?? 0)
+  const { totalBytes, totalPages } = useMemo(
+    () => ({
+      totalBytes: inputs.reduce((sum, input) => sum + input.bytes.length, 0),
+      totalPages: inputs.reduce((sum, input) => sum + (input.pages ?? 0), 0)
+    }),
+    [inputs]
+  )
+  const validation = useMemo(() => {
+    if (toolId === 'merge' && inputs.length < 2) return 'Add at least two PDF files to merge.'
+    try {
+      if (
+        inputs[0]?.pages &&
+        options.ranges.trim() &&
+        ['split', 'pdf-word', 'pdf-powerpoint', 'pdf-excel', 'pdf-jpg'].includes(toolId ?? '') &&
+        !(toolId === 'split' && options.splitMode === 'every')
+      )
+        parsePageGroups(options.ranges, inputs[0].pages)
+    } catch (error) {
+      return (error as Error).message
+    }
+    return ''
+  }, [inputs, toolId, options.ranges, options.splitMode])
   const canRun =
     inputs.length > 0 &&
     !validation &&
@@ -165,6 +174,16 @@ export function PdfToolsPage({
       })
     },
     []
+  )
+
+  useEffect(
+    () => () => {
+      if (output && 'archiveId' in output)
+        void window.printerApp?.pdf
+          ?.archive?.({ action: 'discard', id: output.archiveId })
+          .catch(() => {})
+    },
+    [output]
   )
 
   const invalidate = (): void => {
@@ -228,7 +247,7 @@ export function PdfToolsPage({
           let input: PdfInput = {
             id: crypto.randomUUID(),
             name: file.name,
-            bytes: await file.loadBytes()
+            bytes: await file.loadBytes(abort.signal)
           }
           if (tool.accept === '.pdf') input = await inspectPdf(input, abort.signal)
           else if (tool.id === 'jpg-pdf') {
@@ -311,11 +330,7 @@ export function PdfToolsPage({
         await importFiles(
           result.files.map((file) => ({
             ...file,
-            loadBytes: async () => {
-              const loaded = await api.readSelectedFile(file.id)
-              if (!loaded.ok) throw new Error(loaded.error)
-              return loaded.bytes
-            }
+            loadBytes: (signal) => readSelectedBytes(file, api.readSelectedFile, signal)
           }))
         )
       else if (!result.canceled) setError(result.error || 'Could not open the file picker.')
@@ -358,14 +373,23 @@ export function PdfToolsPage({
           bytes: await editor.current.exportPdf(abort.signal),
           mime: 'application/pdf'
         }
-      } else
+      } else {
+        let lastUpdate = -Infinity
         result = await runPdfTool(
           tool.id,
           inputs,
           options,
-          (current, total) => setProgress({ current, total }),
+          (current, total) => {
+            const now = performance.now()
+            if (current !== total && now - lastUpdate < 80) return
+            lastUpdate = now
+            setProgress({ current, total })
+          },
           abort.signal
         )
+      }
+      if (abort.signal.aborted && 'archiveId' in result)
+        await window.printerApp?.pdf?.archive?.({ action: 'discard', id: result.archiveId })
       abort.signal.throwIfAborted()
       setOutput(result)
     } catch (error) {
@@ -388,13 +412,13 @@ export function PdfToolsPage({
         const extension = output.name.split('.').pop()!
         const result = await window.printerApp.saveFile({
           suggestedName: output.name,
-          bytes: output.bytes,
+          ...('archiveId' in output ? { archiveId: output.archiveId } : { bytes: output.bytes }),
           filters: [{ name: extension.toUpperCase(), extensions: [extension] }]
         })
         if (!result.ok && !result.canceled)
           throw new Error(result.error || 'Could not save the output file.')
         if (result.ok) setStatus('File saved.')
-      } else {
+      } else if ('bytes' in output) {
         const url = URL.createObjectURL(
             new Blob([new Uint8Array(output.bytes)], { type: output.mime })
           ),
@@ -412,7 +436,7 @@ export function PdfToolsPage({
     }
   }
   const print = async (): Promise<void> => {
-    if (!output || !window.printerApp || busy) return
+    if (!output || !('bytes' in output) || !window.printerApp || busy) return
     setBusy(true)
     setActivity('print')
     setError('')
@@ -865,18 +889,16 @@ export function PdfToolsPage({
                     {output.name}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatBytes(output.bytes.length)}
+                    {formatBytes(outputSize)}
                     {toolId === 'compress' && (
                       <>
                         {' '}
-                        · {Math.max(
-                          0,
-                          Math.round((1 - output.bytes.length / totalBytes) * 100)
-                        )}% {t('smaller')}
+                        · {Math.max(0, Math.round((1 - outputSize / totalBytes) * 100))}%{' '}
+                        {t('smaller')}
                       </>
                     )}
                   </p>
-                  {toolId === 'compress' && output.bytes.length >= totalBytes && (
+                  {toolId === 'compress' && outputSize >= totalBytes && (
                     <p className="text-xs text-muted-foreground">
                       {t('This PDF is already optimized. The original size was kept.')}
                     </p>

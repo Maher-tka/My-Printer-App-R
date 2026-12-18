@@ -19,6 +19,7 @@ interface AppLayoutProps {
   onSignOut: () => void
   onOpenProject: () => void
   onOpenImageFile: () => void
+  onImportArtwork?: (() => void) | null
   onOpenJob: (jobId: string) => void
 }
 
@@ -33,6 +34,7 @@ export function AppLayout({
   onSignOut,
   onOpenProject,
   onOpenImageFile,
+  onImportArtwork,
   onOpenJob,
   isDeveloperMode = false
 }: AppLayoutProps): JSX.Element {
@@ -51,6 +53,7 @@ export function AppLayout({
     const handleKeyDown = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        if (event.repeat) return
         setCommandCenterOpen((open) => !open)
       }
     }
@@ -90,7 +93,7 @@ export function AppLayout({
             onSignOut={onSignOut}
             isDeveloperMode={isDeveloperMode}
             onOpenCommandCenter={() => setCommandCenterOpen(true)}
-            onOpenImageFile={onOpenImageFile}
+            onImportArtwork={onImportArtwork ?? null}
           />
           {isAppRPreview && (
             <p className="flex shrink-0 flex-wrap items-baseline gap-x-2 border-b border-[var(--ui-divider)] bg-muted px-4 py-1.5 text-xs text-muted-foreground lg:px-6">
@@ -106,7 +109,7 @@ export function AppLayout({
             className={`app-canvas min-h-0 min-w-0 flex-1 overflow-auto ${activeRoute === 'cutter-montage' ? 'p-2 lg:p-3' : 'px-4 py-4 lg:px-6 lg:py-5'}`}
           >
             <div
-              className={`relative z-[1] ${activeRoute === 'cutter-montage' ? 'lg:h-full' : ''}`}
+              className={`relative z-[1] ${activeRoute === 'dashboard' ? 'flex min-h-full flex-col' : ''} ${activeRoute === 'cutter-montage' || activeRoute === 'roller-montage' ? 'lg:h-full' : ''}`}
             >
               {children}
             </div>

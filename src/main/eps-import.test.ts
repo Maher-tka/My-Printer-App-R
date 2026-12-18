@@ -65,6 +65,9 @@ for (const failure of [
       if (failure === 'save') throw new Error('save failed')
       destination = file.path
       assert.equal(options.preserveEditability, false)
+      assert.equal(options.colorDownsamplingMethod, 'original')
+      assert.equal(options.grayscaleDownsamplingMethod, 'original')
+      assert.equal(options.monochromeDownsamplingMethod, 'original')
       assert.equal(options.artboardRange, '', 'PDF must include every native artboard')
     },
     close(value: string) {
@@ -89,6 +92,7 @@ for (const failure of [
       },
       PDFSaveOptions: function () {},
       PDFCompatibility: { ACROBAT7: 7 },
+      DownsampleMethod: { NODOWNSAMPLE: 'original' },
       DocumentColorSpace: { CMYK: 'CMYK' },
       UserInteractionLevel: { DONTDISPLAYALERTS: 'silent' },
       SaveOptions: { DONOTSAVECHANGES: 'discard' }

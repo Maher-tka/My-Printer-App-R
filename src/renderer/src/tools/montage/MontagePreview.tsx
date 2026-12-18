@@ -86,6 +86,11 @@ export function MontagePreview({
           </Button>
         </div>
       </div>
+      {Boolean(layout?.fittedCount) && (
+        <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+          {t('Oversized artwork was scaled proportionally to fit the sheet.')}
+        </p>
+      )}
       <div className="grid min-h-[20rem] place-items-center bg-muted/40 p-4 sm:min-h-[24rem] sm:p-8">
         {layout ? (
           <div

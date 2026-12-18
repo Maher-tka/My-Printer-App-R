@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib'
+import { encodeBytes } from '../../../lib/base64'
 import {
   artworkBytes,
   changeNumberArtworkPage,
@@ -29,7 +30,7 @@ export async function prepareCardArtworkFile(file: File): Promise<File> {
     )
   const result = await converter(request)
   if (!result.ok) throw new Error(result.error)
-  return new File([new Uint8Array(artworkBytes(result.bytesBase64))], file.name, {
+  return new File([artworkBytes(result.bytesBase64)], file.name, {
     type: 'application/pdf'
   })
 }
@@ -45,9 +46,9 @@ export function assertCardFileSupported(bytes: Uint8Array, fileName: string): vo
   }
 }
 
-async function addPdfInfo(artwork: CardArtwork): Promise<CardArtwork> {
+async function addPdfInfo(artwork: CardArtwork, parsed?: PDFDocument): Promise<CardArtwork> {
   if (artwork.kind !== 'pdf' || artwork.pdfInfo) return artwork
-  const source = await PDFDocument.load(artworkBytes(artwork.bytesBase64))
+  const source = parsed ?? (await PDFDocument.load(artworkBytes(artwork.bytesBase64)))
   return {
     ...artwork,
     pdfInfo: {
@@ -68,19 +69,29 @@ export async function loadCardArtwork(file: File): Promise<CardArtwork> {
   const header = new Uint8Array(await prepared.slice(0, 1024).arrayBuffer())
   assertCardFileSupported(header, prepared.name)
   if (header[0] === 0xff && header[1] === 0xd8) return loadCardJpegArtwork(prepared)
-  let artwork: CardArtwork
   if (String.fromCharCode(...header).includes('%PDF-')) {
     const original = new Uint8Array(await prepared.arrayBuffer())
-    const preview = await cardPdfPreviewBytes(original)
-    const rendered = await loadNumberArtwork(new File([new Uint8Array(preview)], prepared.name))
-    let binary = ''
-    for (let offset = 0; offset < original.length; offset += 8192)
-      binary += String.fromCharCode(...original.subarray(offset, offset + 8192))
-    artwork = await addPdfInfo({ ...rendered, bytesBase64: btoa(binary) })
-  } else artwork = await addPdfInfo(await loadNumberArtwork(prepared))
-  return artwork.kind === 'pdf' && artwork.pageCount > 1
-    ? loadCardPagePreviews(artwork, 1)
-    : artwork
+    const parsed = await PDFDocument.load(original)
+    const preview = await cardPdfPreviewBytes(original, parsed)
+    const rendered = await changeNumberArtworkPage(
+      {
+        name: prepared.name,
+        kind: 'pdf',
+        bytesBase64: encodeBytes(original),
+        pageCount: parsed.getPageCount(),
+        pageNumber: 1,
+        widthMm: 0,
+        heightMm: 0,
+        previewDataUrl: ''
+      },
+      1,
+      1200,
+      preview
+    )
+    const artwork = await addPdfInfo(rendered, parsed)
+    return artwork.pageCount > 1 ? loadCardPagePreviews(artwork, 1, preview) : artwork
+  }
+  return loadNumberArtwork(prepared)
 }
 
 export async function changeCardArtworkPage(
@@ -89,14 +100,8 @@ export async function changeCardArtworkPage(
 ): Promise<CardArtwork> {
   if (artwork.kind !== 'pdf') return artwork
   const previewBytes = await cardPdfPreviewBytes(artworkBytes(artwork.bytesBase64))
-  let binary = ''
-  for (let offset = 0; offset < previewBytes.length; offset += 8192)
-    binary += String.fromCharCode(...previewBytes.subarray(offset, offset + 8192))
-  const rendered = await changeNumberArtworkPage(
-    { ...artwork, bytesBase64: btoa(binary) },
-    pageNumber
-  )
-  const next = await addPdfInfo({ ...rendered, bytesBase64: artwork.bytesBase64 })
+  const rendered = await changeNumberArtworkPage(artwork, pageNumber, 1200, previewBytes)
+  const next = await addPdfInfo(rendered)
   return {
     ...next,
     pagePreviews: [
@@ -108,7 +113,8 @@ export async function changeCardArtworkPage(
 
 export async function loadCardPagePreviews(
   artwork: CardArtwork,
-  startPage: number
+  startPage: number,
+  previewBytes?: Uint8Array
 ): Promise<CardArtwork> {
   if (artwork.kind !== 'pdf') return artwork
   if (!Number.isInteger(startPage) || startPage < 1 || startPage > artwork.pageCount)
@@ -117,7 +123,9 @@ export async function loadCardPagePreviews(
     await import('../../booklet-montage/lib/pdfWorker')
   const settings = getPerformanceSettingsSnapshot()
   const batchSize = Math.min(8, settings.render.pdfImportBatchSize)
-  const pdf = await loadPdfDocument(await cardPdfPreviewBytes(artworkBytes(artwork.bytesBase64)))
+  const pdf = await loadPdfDocument(
+    previewBytes ?? (await cardPdfPreviewBytes(artworkBytes(artwork.bytesBase64)))
+  )
   const previews = new Map((artwork.pagePreviews ?? []).map((page) => [page.pageNumber, page]))
   try {
     for (

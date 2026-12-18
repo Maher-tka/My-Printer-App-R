@@ -35,21 +35,23 @@ export function ToolHeader({
   return (
     <header
       className={cn(
-        'ui-glass-surface grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-[var(--ui-radius-lg)] border p-4',
+        'ui-glass-surface grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-[var(--ui-radius-lg)] border px-4 py-3',
         className
       )}
       data-tool-header
     >
-      <div className="min-w-0 sm:row-span-2" dir="auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <Button type="button" variant="ghost" size="sm" onClick={onBack} disabled={backDisabled}>
           <ArrowLeft aria-hidden="true" />
           {t(backLabel)}
         </Button>
-        <h1 className="mt-1 min-w-0 break-words text-lg font-semibold tracking-tight">
+        <h1 className="min-w-0 break-words border-s border-[var(--ui-border)] ps-3 text-lg font-semibold tracking-tight">
           {t(title)}
         </h1>
         {projectName && (
-          <p className="mt-1 break-words text-xs text-muted-foreground">{projectName}</p>
+          <p className="min-w-0 break-words text-[13px] text-muted-foreground">
+            <bdi>{projectName}</bdi>
+          </p>
         )}
       </div>
       <div
@@ -82,10 +84,7 @@ export function ToolHeader({
         )}
       </div>
       {actions && (
-        <div
-          className="col-span-2 flex min-w-0 flex-wrap items-start justify-end gap-2 sm:col-span-1 sm:col-start-2"
-          dir="auto"
-        >
+        <div className="col-span-2 flex min-w-0 flex-wrap items-start justify-end gap-2">
           {actions}
         </div>
       )}

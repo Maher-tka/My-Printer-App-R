@@ -93,7 +93,7 @@ export async function loadIdArtwork(
     })
   }
   if (extension === '.pdf') {
-    const pdf = await loadPdfDocument(new Uint8Array(bytes))
+    const pdf = await loadPdfDocument(bytes)
     try {
       if (pdf.numPages > 8) throw new Error('Choose up to 8 images or PDF pages for one ID job.')
       for (let index = 1; index <= pdf.numPages; index++) {

@@ -1,12 +1,24 @@
 import ClipperLib from 'clipper-lib'
 import { runRustContourTrace } from '../../../rust-layout/engine'
-import { offsetCutContours } from './contourOffset'
+import { offsetStickerContours, scaleStickerContours, stickerContourPath } from './stickerContour'
+import type { StickerBounds } from './stickerSheet'
+
+export type StickerCutShape = 'auto' | 'circle' | 'oval' | 'rounded-rectangle'
 
 export interface StickerMakerSettings {
   offsetMm: number
   threshold: number
   smoothing: number
   widthMm: number
+  shape?: StickerCutShape
+}
+
+interface StickerCutGeometry {
+  pathData: string
+  warnings: string[]
+  splitRegions: StickerBounds[]
+  requiresReview: boolean
+  fittedCircle: boolean
 }
 
 export interface StickerMakerResult {
@@ -21,6 +33,9 @@ export interface StickerMakerResult {
   contourWidth: number
   contourHeight: number
   warnings: string[]
+  splitRegions?: StickerBounds[]
+  requiresReview?: boolean
+  fittedCircle?: boolean
   /** Keep printed white bleed beyond a separate inset cutting contour. */
   preserveArtworkBleed?: boolean
   vectorArtwork?: { svg?: Uint8Array; pdf: Uint8Array }
@@ -128,59 +143,6 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
   }
 }
 
-function simplify(points: Array<{ X: number; Y: number }>, tolerance: number) {
-  if (points.length < 4 || tolerance <= 0) return points
-  // Split the ring at a distant point so neither half has coincident endpoints.
-  const start = points[0]
-  let opposite = 1
-  for (let i = 2; i < points.length; i += 1) {
-    if (
-      (points[i].X - start.X) ** 2 + (points[i].Y - start.Y) ** 2 >
-      (points[opposite].X - start.X) ** 2 + (points[opposite].Y - start.Y) ** 2
-    )
-      opposite = i
-  }
-  const ring = [...points, start]
-  const keep = new Set([0, opposite, points.length])
-  const segments: Array<[number, number]> = [
-    [0, opposite],
-    [opposite, points.length]
-  ]
-  while (segments.length) {
-    const [first, last] = segments.pop()!
-    const a = ring[first],
-      b = ring[last]
-    const dx = b.X - a.X,
-      dy = b.Y - a.Y
-    const lengthSquared = dx * dx + dy * dy
-    let furthest = -1,
-      maxDistance = tolerance * tolerance
-    for (let i = first + 1; i < last; i += 1) {
-      const p = ring[i]
-      const t = lengthSquared
-        ? Math.max(0, Math.min(1, ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / lengthSquared))
-        : 0
-      const distance = (p.X - a.X - t * dx) ** 2 + (p.Y - a.Y - t * dy) ** 2
-      if (distance > maxDistance) {
-        maxDistance = distance
-        furthest = i
-      }
-    }
-    if (furthest >= 0) {
-      keep.add(furthest)
-      segments.push([first, furthest], [furthest, last])
-    }
-  }
-  const result = points.filter((_, index) => keep.has(index))
-  if (result.length < 3 || ClipperLib.Clipper.Area(result) <= 0) return points
-  // Reject shortcuts that turn a single outline into intersecting contours.
-  const cleaned = ClipperLib.Clipper.SimplifyPolygon(result, ClipperLib.PolyFillType.pftNonZero)
-  return cleaned.length === 1 &&
-    Math.abs(ClipperLib.Clipper.Area(cleaned[0]) - ClipperLib.Clipper.Area(result)) < 0.01
-    ? result
-    : points
-}
-
 /** Trace the outside of a thresholded mask on a bounded preview grid. */
 export function traceMask(mask: Uint8Array, width: number, height: number, threshold: number) {
   const rust = runRustContourTrace(mask, width, height, threshold)
@@ -227,8 +189,9 @@ export function makeOffsetPath(
   mask: Uint8Array,
   width: number,
   height: number,
-  settings: StickerMakerSettings
-): { pathData: string; warnings: string[] } {
+  settings: StickerMakerSettings,
+  artworkHeightMm = (settings.widthMm * height) / width
+): StickerCutGeometry {
   if (
     !Number.isFinite(settings.widthMm) ||
     settings.widthMm <= 0 ||
@@ -239,6 +202,8 @@ export function makeOffsetPath(
     settings.threshold > 254 ||
     !Number.isFinite(settings.smoothing) ||
     settings.smoothing < 0 ||
+    !Number.isFinite(artworkHeightMm) ||
+    artworkHeightMm <= 0 ||
     !Number.isSafeInteger(width) ||
     !Number.isSafeInteger(height) ||
     width <= 0 ||
@@ -248,34 +213,262 @@ export function makeOffsetPath(
     throw new Error('Sticker dimensions, offset, or mask are invalid.')
   }
   const traced = traceMask(mask, width, height, settings.threshold)
-  const significant = traced.filter((path) => Math.abs(ClipperLib.Clipper.Area(path)) >= 16)
-  const exteriorCount = significant.filter((path) => ClipperLib.Clipper.Area(path) > 0).length
-  if (!significant.length) throw new Error('No usable foreground was found. Review the mask.')
-  const offsetPx = (settings.offsetMm * width) / settings.widthMm
-  const output = offsetCutContours(significant, offsetPx, 0.25)
-  const outer = output.filter((path) => ClipperLib.Clipper.Area(path) > 0)
+  // A diagonal pixel contact can be traced as one ring, then split off as
+  // a tiny square when Clipper normalizes the zero-offset cut. Apply the
+  // same noise threshold to the separate rings before planning any cuts.
+  const rings =
+    settings.offsetMm === 0
+      ? ClipperLib.Clipper.SimplifyPolygons(traced, ClipperLib.PolyFillType.pftNonZero)
+      : traced
+  const significant = rings.filter((path) => Math.abs(ClipperLib.Clipper.Area(path)) >= 16)
+  const exteriors = significant.filter((path) => ClipperLib.Clipper.Area(path) > 0)
+  if (!exteriors.length) throw new Error('No usable foreground was found. Review the mask.')
+  const splitRegions = getSplitRegions(exteriors, width, height)
+  const warnings = exteriors.length > 1 ? ['Separate foreground regions found.'] : []
+  if (settings.shape && settings.shape !== 'auto') {
+    const shape = getStickerShape(exteriors, width, height, artworkHeightMm, settings)
+    if (shape.clipsArtwork) warnings.push('The cut shape crosses the artwork.')
+    return {
+      pathData: shape.pathData,
+      splitRegions,
+      warnings,
+      requiresReview: warnings.length > 0,
+      fittedCircle: false
+    }
+  }
+  if (exteriors.length === 1) {
+    const circle = fitRoundCut(exteriors[0], width, height, artworkHeightMm, settings)
+    if (circle) {
+      return { pathData: circle, splitRegions, warnings, requiresReview: false, fittedCircle: true }
+    }
+  }
+  const { widthMm, offsetMm, smoothing } = settings
+  const scaleX = widthMm / width
+  const scaleY = artworkHeightMm / height
+  const outer =
+    offsetMm === 0
+      ? scaleStickerContours(exteriors, scaleX, scaleY)
+      : offsetStickerContours(scaleStickerContours(significant, scaleX, scaleY), offsetMm)
   if (!outer.length) throw new Error('The cut offset did not produce a closed contour.')
-  const totalW = width + 2 * offsetPx
-  const totalH = height + 2 * offsetPx
-  const pathData = outer
-    .map((path) => {
-      // Values are in millimetres at the chosen artwork width, independent of
-      // the resolution of the mask used for tracing.
-      const toleranceMm = settings.smoothing === 0 ? 0.05 : settings.smoothing <= 1 ? 0.25 : 0.6
-      const nodes = simplify(path, (toleranceMm * width) / settings.widthMm)
-      return (
-        nodes
-          .map(
-            (node, index) =>
-              `${index ? 'L' : 'M'} ${((node.X + offsetPx) / totalW).toFixed(6)} ${((node.Y + offsetPx) / totalH).toFixed(6)}`
-          )
-          .join(' ') + ' Z'
-      )
-    })
-    .join(' ')
+  // Ignore single-pixel steps on coarse masks, but leave Low available for
+  // fine detail. Budget for both simplification and rounding inside the margin.
+  const pixelMm = Math.max(scaleX, scaleY)
+  const toleranceMm =
+    smoothing === 0 ? 0.05 : smoothing <= 1 ? Math.min(0.5, Math.max(0.25, pixelMm)) : 0.6
+  const pathData = stickerContourPath(
+    outer,
+    widthMm + 2 * offsetMm,
+    artworkHeightMm + 2 * offsetMm,
+    offsetMm,
+    offsetMm > 0 ? Math.min(toleranceMm, offsetMm * 0.4) : toleranceMm,
+    offsetMm / 2
+  )
+  if (outer.length < exteriors.length) warnings.push('The cut offset joins separate regions.')
   return {
     pathData,
-    warnings: exteriorCount > 1 ? [`${exteriorCount} separate foreground regions found.`] : []
+    splitRegions,
+    warnings,
+    requiresReview: warnings.length > 0,
+    fittedCircle: false
+  }
+}
+
+function getSplitRegions(paths: ClipperLib.Paths, width: number, height: number): StickerBounds[] {
+  const substantial = paths.map((path) => ({ path, area: ClipperLib.Clipper.Area(path) }))
+  const minimumArea = Math.max(
+    16,
+    substantial.reduce((max, { area }) => Math.max(max, area), 0) * 0.04
+  )
+  const selected = substantial.filter(({ area }) => area >= minimumArea)
+  if (selected.length < 2 || selected.length > 50) return []
+  const bounds = selected.map(({ path }) => getContourBounds([path]))
+  const overlaps = (padding: number) =>
+    bounds.some((a, index) =>
+      bounds
+        .slice(index + 1)
+        .some(
+          (b) =>
+            a.left < b.right + 2 * padding &&
+            b.left < a.right + 2 * padding &&
+            a.top < b.bottom + 2 * padding &&
+            b.top < a.bottom + 2 * padding
+        )
+    )
+  if (overlaps(0)) return []
+  const padding = overlaps(1) ? 0 : 1
+  return bounds
+    .sort((a, b) => a.left - b.left || a.top - b.top)
+    .map((rect) => {
+      const left = Math.max(0, rect.left - padding),
+        top = Math.max(0, rect.top - padding)
+      return {
+        x: left / width,
+        y: top / height,
+        width: (Math.min(width, rect.right + padding) - left) / width,
+        height: (Math.min(height, rect.bottom + padding) - top) / height
+      }
+    })
+}
+
+function getContourBounds(paths: ClipperLib.Paths) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity
+  for (const path of paths) {
+    for (const { X, Y } of path) {
+      left = Math.min(left, X)
+      top = Math.min(top, Y)
+      right = Math.max(right, X)
+      bottom = Math.max(bottom, Y)
+    }
+  }
+  return { left, top, right, bottom }
+}
+
+export function fitRoundCut(
+  path: ClipperLib.Path,
+  width: number,
+  height: number,
+  artworkHeightMm: number,
+  { widthMm, offsetMm }: Pick<StickerMakerSettings, 'widthMm' | 'offsetMm'>,
+  paddingMm = offsetMm,
+  maxSpreadMm = Infinity
+): string | null {
+  const { left, top, right, bottom } = getContourBounds([path])
+  const scaleX = widthMm / width
+  const scaleY = artworkHeightMm / height
+  const diameterX = (right - left) * scaleX
+  const diameterY = (bottom - top) * scaleY
+  const pixelMm = Math.max(scaleX, scaleY)
+  if (Math.min(right - left, bottom - top) < 12) return null
+  // A raster circle can be one pixel wider than it is tall. Check the
+  // silhouette as well, so a square or a visibly cropped disc stays traced.
+  const area = ClipperLib.Clipper.Area(path) * scaleX * scaleY
+  const ellipseArea = (Math.PI * diameterX * diameterY) / 4
+  if (Math.abs(area / ellipseArea - 1) > 0.04) return null
+  const allowance = Math.min(0.6, Math.min(diameterX, diameterY) * 0.01)
+  if (Math.abs(diameterX - diameterY) > pixelMm + allowance) return null
+  const centerX = ((left + right) / 2) * scaleX
+  const centerY = ((top + bottom) / 2) * scaleY
+  let minRadius = Infinity
+  let maxRadius = 0
+  for (const { X, Y } of path) {
+    const radius = Math.hypot(X * scaleX - centerX, Y * scaleY - centerY)
+    minRadius = Math.min(minRadius, radius)
+    maxRadius = Math.max(maxRadius, radius)
+  }
+  // The trace follows pixel corners, which can lie half a pixel diagonal
+  // either side of the true edge. A tight crop has no room for the outermost
+  // pixel corners, so limit the fitted disc to the artwork frame.
+  const diagonal = Math.hypot(scaleX, scaleY)
+  if (maxRadius - minRadius > Math.min(maxSpreadMm, diagonal + allowance)) return null
+  const available = Math.min(centerX, centerY, widthMm - centerX, artworkHeightMm - centerY)
+  if (maxRadius - available > diagonal / 2 + Math.min(allowance, offsetMm * 0.4)) return null
+  const radius = Math.min(maxRadius, available) + offsetMm
+  return getEllipseCutPath(
+    centerX + paddingMm,
+    centerY + paddingMm,
+    radius,
+    radius,
+    widthMm + 2 * paddingMm,
+    artworkHeightMm + 2 * paddingMm
+  )
+}
+
+function getEllipseCutPath(
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  radiusY: number,
+  frameWidth: number,
+  frameHeight: number
+): string {
+  const x = (value: number) => (value / frameWidth).toFixed(6)
+  const y = (value: number) => (value / frameHeight).toFixed(6)
+  const arc = (endX: number, endY: number) =>
+    `A ${x(radiusX)} ${y(radiusY)} 0 0 1 ${x(endX)} ${y(endY)}`
+  return [
+    `M ${x(centerX + radiusX)} ${y(centerY)}`,
+    arc(centerX, centerY + radiusY),
+    arc(centerX - radiusX, centerY),
+    arc(centerX, centerY - radiusY),
+    arc(centerX + radiusX, centerY),
+    'Z'
+  ].join(' ')
+}
+
+function getStickerShape(
+  paths: ClipperLib.Paths,
+  width: number,
+  height: number,
+  artworkHeightMm: number,
+  settings: StickerMakerSettings
+): { pathData: string; clipsArtwork: boolean } {
+  const { offsetMm, widthMm, shape } = settings
+  const scaleX = widthMm / width,
+    scaleY = artworkHeightMm / height
+  const frameWidth = widthMm + 2 * offsetMm,
+    frameHeight = artworkHeightMm + 2 * offsetMm
+  const bounds = getContourBounds(paths)
+  let left = bounds.left * scaleX,
+    top = bounds.top * scaleY
+  let right = bounds.right * scaleX + 2 * offsetMm,
+    bottom = bounds.bottom * scaleY + 2 * offsetMm
+  if (shape === 'circle') {
+    const radius = Math.min(Math.max(right - left, bottom - top), frameWidth, frameHeight) / 2
+    const centerX = Math.max(radius, Math.min(frameWidth - radius, (left + right) / 2))
+    const centerY = Math.max(radius, Math.min(frameHeight - radius, (top + bottom) / 2))
+    left = centerX - radius
+    right = centerX + radius
+    top = centerY - radius
+    bottom = centerY + radius
+  }
+  const x = (value: number) => (value / frameWidth).toFixed(6)
+  const y = (value: number) => (value / frameHeight).toFixed(6)
+  const radiusX = (right - left) / 2,
+    radiusY = (bottom - top) / 2
+  const centerX = left + radiusX,
+    centerY = top + radiusY
+  const rounding = Math.min(radiusX, radiusY) * 0.16
+  const tolerance = Math.max(0.1, Math.min(0.25, Math.max(scaleX, scaleY)))
+  const clipped = ({ X, Y }: ClipperLib.IntPoint) => {
+    const px = X * scaleX + offsetMm,
+      py = Y * scaleY + offsetMm
+    if (shape !== 'rounded-rectangle') {
+      return (
+        Math.hypot((px - centerX) / (radiusX + tolerance), (py - centerY) / (radiusY + tolerance)) >
+        1
+      )
+    }
+    return (
+      Math.hypot(
+        Math.max(0, left + rounding - px, px - right + rounding),
+        Math.max(0, top + rounding - py, py - bottom + rounding)
+      ) >
+      rounding + tolerance
+    )
+  }
+  const arc = (rx: number, ry: number, endX: number, endY: number) =>
+    `A ${x(rx)} ${y(ry)} 0 0 1 ${x(endX)} ${y(endY)}`
+  const pathData =
+    shape === 'rounded-rectangle'
+      ? [
+          `M ${x(left + rounding)} ${y(top)}`,
+          `H ${x(right - rounding)}`,
+          arc(rounding, rounding, right, top + rounding),
+          `V ${y(bottom - rounding)}`,
+          arc(rounding, rounding, right - rounding, bottom),
+          `H ${x(left + rounding)}`,
+          arc(rounding, rounding, left, bottom - rounding),
+          `V ${y(top + rounding)}`,
+          arc(rounding, rounding, left + rounding, top),
+          'Z'
+        ].join(' ')
+      : getEllipseCutPath(centerX, centerY, radiusX, radiusY, frameWidth, frameHeight)
+  return {
+    pathData,
+    clipsArtwork: paths.some((path) => path.some(clipped))
   }
 }
 
@@ -283,14 +476,18 @@ export function geometryOrReviewWarning(
   mask: Uint8Array,
   width: number,
   height: number,
-  settings: StickerMakerSettings
-): { pathData: string; warnings: string[] } {
+  settings: StickerMakerSettings,
+  artworkHeightMm?: number
+): StickerCutGeometry {
   try {
-    return makeOffsetPath(mask, width, height, settings)
+    return makeOffsetPath(mask, width, height, settings, artworkHeightMm)
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('No usable foreground')) {
       return {
         pathData: '',
+        splitRegions: [],
+        requiresReview: true,
+        fittedCircle: false,
         warnings: ['No usable foreground found. Use the Restore brush in Mask view.']
       }
     }
@@ -360,7 +557,8 @@ export async function processSticker(
   const smallPixels = smallCtx.getImageData(0, 0, contourW, contourH).data
   const alpha = new Uint8Array(contourW * contourH)
   for (let i = 0; i < alpha.length; i += 1) alpha[i] = smallPixels[i * 4 + 3]
-  const geometry = geometryOrReviewWarning(alpha, contourW, contourH, settings)
+  const heightMm = (settings.widthMm * heightPx) / widthPx
+  const geometry = geometryOrReviewWarning(alpha, contourW, contourH, settings, heightMm)
   const qualityWarnings = getMaskQualityWarnings(alpha, settings.threshold)
   const pngBlob = await new Promise<Blob>((resolve, reject) =>
     sourceCanvas.toBlob(
@@ -374,8 +572,8 @@ export async function processSticker(
     widthPx,
     heightPx,
     widthMm: settings.widthMm,
-    heightMm: (settings.widthMm * heightPx) / widthPx,
-    pathData: geometry.pathData,
+    heightMm,
+    ...geometry,
     contourMask: alpha,
     contourWidth: contourW,
     contourHeight: contourH,
@@ -387,17 +585,19 @@ export function updateStickerCutline(
   result: StickerMakerResult,
   settings: StickerMakerSettings
 ): StickerMakerResult {
+  const heightMm = (settings.widthMm * result.heightPx) / result.widthPx
   const geometry = geometryOrReviewWarning(
     result.contourMask,
     result.contourWidth,
     result.contourHeight,
-    settings
+    settings,
+    heightMm
   )
   return {
     ...result,
     widthMm: settings.widthMm,
-    heightMm: (settings.widthMm * result.heightPx) / result.widthPx,
-    pathData: geometry.pathData,
+    heightMm,
+    ...geometry,
     warnings: [
       ...geometry.warnings,
       ...getMaskQualityWarnings(result.contourMask, settings.threshold)
@@ -463,20 +663,22 @@ export async function rebuildStickerFromMask(
       'image/png'
     )
   )
+  const heightMm = (settings.widthMm * result.heightPx) / result.widthPx
   const geometry = geometryOrReviewWarning(
     effectiveMask,
     result.contourWidth,
     result.contourHeight,
-    settings
+    settings,
+    heightMm
   )
   return {
     ...result,
     png: new Uint8Array(await png.arrayBuffer()),
     vectorArtwork: undefined,
     contourMask: effectiveMask,
-    pathData: geometry.pathData,
+    ...geometry,
     widthMm: settings.widthMm,
-    heightMm: (settings.widthMm * result.heightPx) / result.widthPx,
+    heightMm,
     warnings: [...geometry.warnings, ...getMaskQualityWarnings(effectiveMask, settings.threshold)]
   }
 }

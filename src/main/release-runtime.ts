@@ -1,6 +1,6 @@
 import { writeJsonAtomically } from './atomic-json.js'
 import { prepareFineCutJob } from './finecut-handoff.js'
-import { importEpsArtwork } from './eps-import.js'
+import { importEpsArtwork, importIllustratorArtwork } from './eps-import.js'
 import { importStickerVectors } from './sticker-vector-import.js'
 import { exportIllustratorPdf, exportIllustratorPdfBatch } from './illustrator-pdf-export.js'
 import { assertOnlineProductionAccess } from './online-account.js'
@@ -122,6 +122,10 @@ function registerArtworkHandlers(previewOnly: boolean): void {
   ipcMain.handle('runtime:import-eps-artwork', async (_event, request: unknown) => {
     await requireAccess('card-montage')
     return importEpsArtwork(request, app.getPath('temp'))
+  })
+  ipcMain.handle('runtime:import-ai-artboards', async (_event, request: unknown) => {
+    await requireAccess('card-montage')
+    return importIllustratorArtwork(request, app.getPath('temp'), 'ai')
   })
   ipcMain.handle('runtime:export-illustrator-pdf-batch', async (event, request: unknown) => {
     await requireAccess('cutter-montage', true)

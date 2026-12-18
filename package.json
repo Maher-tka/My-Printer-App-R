@@ -1,6 +1,6 @@
 {
   "name": "my-printer-app-r-by-maher-tka",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Local-first printer-shop hub desktop app by Maher Tka.",
   "author": "Maher Tka",
   "private": true,
@@ -35,7 +35,7 @@
     "test": "npm run test:access && npm run test:license && npm run test:print && npm run test:exports && npm run test:booklet && npm run test:projects && npm run test:cutter && npm run test:cutter:overlap && npm run test:cutter:repair && npm run test:sticker && npm run test:hardcover && npm run test:preflight && npm run test:jobs && npm run test:backup && npm run test:sequential && npm run test:card && npm run test:montage && npm run test:fast-print && npm run test:appearance && npm run test:i18n && npm run test:updates && npm run test:pdf",
     "test:exports": "tsx src/main/export-files.test.ts && tsx src/preload/output-autosave.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletExportReliability.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletPdfLayout.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/booklet-montage/lib/bookletImageExport.test.ts",
     "test:card": "tsx src/renderer/src/tools/card-montage/lib/layout.test.ts && tsx src/renderer/src/tools/card-montage/lib/exportPdf.test.ts && tsx src/renderer/src/tools/card-montage/lib/artwork.test.ts && tsx src/renderer/src/tools/card-montage/lib/jpegArtwork.test.ts && tsx src/main/eps-import.test.ts && tsx src/renderer/src/tools/card-montage/lib/printerPreset.test.ts",
-    "test:montage": "tsx --tsconfig tsconfig.web.json src/renderer/src/tools/montage/layout.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/montage/exportPdf.test.ts",
+    "test:montage": "tsx --tsconfig tsconfig.web.json src/renderer/src/tools/montage/layout.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/montage/pdfPages.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/montage/exportPdf.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/roller-montage/roll.test.ts",
     "test:access": "tsx src/shared/cloud-access.test.ts && npm run test:access:database",
     "test:access:database": "tsx scripts/test-access-database.ts",
     "test:license": "tsx src/main/license-serial.test.ts",
@@ -123,12 +123,12 @@
     "fflate": "^0.8.3",
     "lucide-react": "^0.468.0",
     "onnxruntime-web": "1.22.0-dev.20250409-89f8206ba4",
+    "page-flip": "2.0.7",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "5.4.624",
     "pptxgenjs": "^4.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-pageflip": "^2.0.3",
     "tailwind-merge": "^2.4.0"
   },
   "devDependencies": {

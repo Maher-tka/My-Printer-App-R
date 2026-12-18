@@ -1,4 +1,6 @@
 import { createDefaultSequentialProject } from '../tools/sequential-number/lib/layout'
+import { encodeBytes, decodeBytes } from '../lib/base64'
+import { strict as byteAssert } from 'node:assert'
 import { createSequentialProjectFile } from '../tools/sequential-number/lib/project'
 /// <reference types="node" />
 
@@ -29,6 +31,13 @@ import {
   getSuggestedProjectFileName,
   isPrinterProjectFile
 } from './projectFiles'
+
+const binarySource = Uint8Array.from({ length: 100_004 }, (_, index) => index % 256)
+for (const size of [0, 1, 2, 3, 24_575, 24_576, 24_577, 100_000]) {
+  const view = binarySource.subarray(3, size + 3)
+  byteAssert.equal(encodeBytes(view), Buffer.from(view).toString('base64'))
+  byteAssert.deepEqual(decodeBytes(encodeBytes(view)), view)
+}
 
 const bookletSource: BookletSource = {
   id: 'booklet-source-1',

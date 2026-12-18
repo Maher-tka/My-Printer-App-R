@@ -44,7 +44,7 @@ export function CardArtworkPanel({
   const missing = fonts.filter((font) => !font.embedded)
   return (
     <section
-      className="space-y-3 ui-glass-panel rounded-[var(--ui-radius-lg)] border p-4"
+      className="min-w-0 space-y-3 ui-glass-panel rounded-[var(--ui-radius-lg)] border p-4"
       aria-label={sideLabel}
     >
       <div className="flex items-center justify-between gap-2">

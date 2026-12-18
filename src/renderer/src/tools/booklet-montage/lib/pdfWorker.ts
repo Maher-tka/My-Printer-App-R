@@ -76,6 +76,18 @@ async function readPdfJsDecoderAsset(url: string, filename: string): Promise<Uin
 
 export type { PDFDocumentProxy, PDFPageProxy }
 
+// PDF.js transfers the supplied buffers to its worker. Let it request only
+// the parts it visits for large files, preserving the original for export.
+class PdfByteRanges extends pdfjsLib.PDFDataRangeTransport {
+  constructor(private readonly source: Uint8Array) {
+    super(source.byteLength, null, true)
+  }
+
+  override requestDataRange(begin: number, end: number): void {
+    this.onDataRange(begin, new Uint8Array(this.source.subarray(begin, end)))
+  }
+}
+
 export async function loadPdfDocument(
   bytes: Uint8Array,
   signal?: AbortSignal,
@@ -84,7 +96,14 @@ export async function loadPdfDocument(
   assertNotCanceled(signal)
 
   const loadingTask = pdfjsLib.getDocument({
-    data: bytes.slice(),
+    ...(bytes.byteLength >= 16 * 1024 * 1024
+      ? {
+          range: new PdfByteRanges(bytes),
+          rangeChunkSize: 256 * 1024,
+          disableAutoFetch: true,
+          disableStream: true
+        }
+      : { data: new Uint8Array(bytes) }),
     stopAtErrors: false,
     wasmUrl: PDF_JS_WASM_BASE_URL,
     WasmFactory: PdfJsWasmFactory,
@@ -93,13 +112,9 @@ export async function loadPdfDocument(
     useWorkerFetch: colorManaged,
     useWasm: true
   })
-  const destroyLoadingTask = async (): Promise<void> => {
-    try {
-      await loadingTask.destroy()
-    } catch {
-      // The loading task can already be settled when cancellation arrives.
-    }
-  }
+  let destruction: Promise<void> | undefined
+  const destroyLoadingTask = (): Promise<void> =>
+    (destruction ??= loadingTask.destroy().catch(() => {}))
   const abort = () => {
     void destroyLoadingTask()
   }
@@ -111,8 +126,9 @@ export async function loadPdfDocument(
     assertNotCanceled(signal)
     return pdf
   } catch (error) {
+    // Even a rejected load (corrupt or encrypted file) owns a PDF.js worker.
+    await destroyLoadingTask()
     if (signal?.aborted) {
-      await destroyLoadingTask()
       throw createCanceledError('PDF import canceled.')
     }
 
@@ -130,7 +146,7 @@ export async function destroyPdfDocument(pdf: PDFDocumentProxy | undefined): Pro
   if (!pdf) return
 
   try {
-    pdf.cleanup()
+    await pdf.cleanup()
   } catch {
     // Cleanup is best effort; destroy below still releases the worker.
   }

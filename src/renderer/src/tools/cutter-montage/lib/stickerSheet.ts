@@ -1,4 +1,5 @@
 import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
+import { decodeBytes as fromBase64 } from '../../../lib/base64'
 import { hasPdfSignature, bytesToArrayBuffer } from './sourcePreview'
 import type { StickerMakerResult } from './stickerMaker'
 
@@ -557,10 +558,6 @@ export function isRasterStickerPage(
       .map(([, value]) => value)
   )
   return operators.some((op) => images.has(op)) && !operators.some((op) => paints.has(op))
-}
-
-function fromBase64(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
 }
 
 async function rasterizeVectorFile(file: File): Promise<File> {

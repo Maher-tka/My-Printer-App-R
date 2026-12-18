@@ -1,15 +1,19 @@
+import { dashboardMessages } from './dashboardMessages'
 import { printerPreferencesMessages } from './printerPreferencesMessages'
 import { stickerSheetMessages } from './stickerSheetMessages'
 import { pdfToolsMessages } from './pdfToolsMessages'
 import { performanceMessages } from './performanceMessages'
 import { montageMessages } from './montageMessages'
+import { rollerMessages } from './rollerMessages'
 // App-owned English copy is the stable key. Missing translations fall back to English.
 export const messages: Record<string, { fr: string; ar: string }> = {
+  ...dashboardMessages,
   ...printerPreferencesMessages,
   ...stickerSheetMessages,
   ...pdfToolsMessages,
   ...performanceMessages,
   ...montageMessages,
+  ...rollerMessages,
   'App-R preview': { fr: 'Aperçu App-R', ar: 'معاينة App-R' },
   'Transfer app preferences': {
     fr: 'Transférer les préférences de l’application',

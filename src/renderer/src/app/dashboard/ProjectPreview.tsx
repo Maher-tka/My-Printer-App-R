@@ -1,29 +1,23 @@
-import { useEffect, useState } from 'react'
-import { FileText } from 'lucide-react'
-import { useLanguage } from '@/i18n/useLanguage'
+import { useState } from 'react'
+import type { ProjectToolId } from '@/types/projects'
+import { ToolIllustration } from './ToolIllustration'
 
 export function ProjectPreview({
   thumbnail,
-  title
+  tool
 }: {
   thumbnail?: string
-  title: string
+  tool: ProjectToolId
 }): JSX.Element {
-  const { t } = useLanguage()
-  const [failed, setFailed] = useState(false)
-  const localImage =
-    typeof thumbnail === 'string' && /^(data:image\/|blob:)/i.test(thumbnail) ? thumbnail : null
-  useEffect(() => setFailed(false), [thumbnail])
+  const [failed, setFailed] = useState<string>()
+  const localImage = thumbnail && /^(data:image\/|blob:)/i.test(thumbnail) && failed !== thumbnail
   return (
-    <div className="dashboard-project-preview">
-      {localImage && !failed ? (
-        <img src={localImage} alt={title} onError={() => setFailed(true)} />
+    <span className="dashboard-project-preview">
+      {localImage ? (
+        <img src={thumbnail} alt="" onError={() => setFailed(thumbnail)} />
       ) : (
-        <div className="dashboard-preview-empty">
-          <FileText aria-hidden="true" />
-          <span>{t('Preview unavailable')}</span>
-        </div>
+        <ToolIllustration route={tool} />
       )}
-    </div>
+    </span>
   )
 }

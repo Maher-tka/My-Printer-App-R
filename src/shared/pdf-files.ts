@@ -34,6 +34,18 @@ export type PdfPageRebuildRequest =
 
 export const GENERATED_PDF_BODY_LIMIT = 6 * 1024 * 1024
 
+// Classic ZIP offsets are 32-bit. Reserve the sentinel value for ZIP64.
+export const MAX_ARCHIVE_BYTES = 0xffff_fffe
+export const ARCHIVE_CHUNK_BYTES = 1024 * 1024
+
+export type PdfArchiveRequest =
+  | { action: 'start' }
+  | { action: 'append'; id: string; chunk: Uint8Array }
+  | { action: 'finish'; id: string; size: number }
+  | { action: 'discard'; id: string }
+
+export type PdfArchiveBridge = (request: PdfArchiveRequest) => Promise<string>
+
 export interface GeneratedPdfEncodeRequest {
   root: [number, number]
   info?: [number, number]
@@ -50,4 +62,7 @@ export interface PdfSelectedFile {
 export type PdfSelectedFilesResult =
   | { ok: true; files: PdfSelectedFile[] }
   | { ok: false; canceled?: boolean; error?: string }
-export type PdfReadFileResult = { ok: true; bytes: Uint8Array } | { ok: false; error: string }
+export const PDF_READ_CHUNK_BYTES = 4 * 1024 * 1024
+export type PdfReadFileResult =
+  | { ok: true; bytes: Uint8Array; nextId?: string }
+  | { ok: false; error: string }

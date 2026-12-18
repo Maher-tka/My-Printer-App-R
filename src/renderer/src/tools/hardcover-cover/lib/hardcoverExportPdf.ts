@@ -1,4 +1,5 @@
 import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
+import { decodeBytes } from '../../../lib/base64'
 import {
   PDFDocument,
   clip,
@@ -246,7 +247,7 @@ async function embedDataImage(
   if (!dataUrl) return undefined
   const match = /^data:(image\/(?:png|jpeg));base64,(.+)$/i.exec(dataUrl)
   if (!match) return undefined
-  const bytes = Uint8Array.from(atob(match[2]), (character) => character.charCodeAt(0))
+  const bytes = decodeBytes(match[2])
   return match[1].toLowerCase() === 'image/png'
     ? document.embedPng(bytes)
     : document.embedJpg(bytes)

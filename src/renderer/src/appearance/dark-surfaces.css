@@ -4,10 +4,6 @@
 :root[data-theme='dark'] :focus-visible {
   outline-color: hsl(var(--ring));
 }
-:root[data-theme='dark'] .dashboard-header-icon:active,
-:root[data-theme='dark'] .dashboard-account-button:active {
-  background: hsl(var(--accent));
-}
 :root[data-theme='dark'] .desktop-atmosphere {
   background:
     linear-gradient(
@@ -40,104 +36,9 @@
 :root[data-theme='dark'] .application-frame[data-route='dashboard']::before {
   background: linear-gradient(135deg, var(--ui-shell-sheen), transparent 54%);
 }
-:root[data-theme='dark'] .application-frame[data-route='dashboard'] .dashboard-header-icon,
-:root[data-theme='dark'] .application-frame[data-route='dashboard'] .dashboard-account-button {
-  border-color: var(--ui-border);
-  box-shadow: var(--ui-shadow-panel);
-}
-:root[data-theme='dark'] .dashboard-header-icon,
-:root[data-theme='dark'] .dashboard-account-button {
-  background: var(--ui-surface);
-}
-:root[data-theme='dark'] .dashboard-header-icon:hover,
-:root[data-theme='dark'] .dashboard-account-button:hover {
-  background: var(--ui-surface-strong);
-}
-:root[data-theme='dark'] .production-dashboard {
-  --dashboard-glass-filter: var(--ui-glass-blur);
-  --dashboard-glass-surface: var(--ui-surface);
-  --dashboard-glass-current: var(--ui-surface);
-  --dashboard-glass-summary: var(--ui-surface);
-  --dashboard-glass-active: var(--ui-surface);
-  --dashboard-glass-recent: var(--ui-surface);
-  --dashboard-glass-actions: var(--ui-surface);
-  --dashboard-glass-activity: var(--ui-surface);
-  --dashboard-glass-edge: var(--ui-glass-edge);
-  --dashboard-glass-shadow: var(--ui-glass-shadow);
-}
-:root[data-theme='dark'] .dashboard-summary:hover {
-  background-color: var(--ui-surface-strong);
-}
-:root[data-theme='dark'] .dashboard-project-preview {
-  background: var(--ui-surface-secondary);
-}
-:root[data-theme='dark'] .dashboard-round-link,
-:root[data-theme='dark'] .dashboard-empty-mark,
-:root[data-theme='dark'] .dashboard-file-symbol,
-:root[data-theme='dark'] .dashboard-quick-button > span {
-  background: hsl(var(--secondary));
-}
-:root[data-theme='dark'] .dashboard-round-link:hover,
-:root[data-theme='dark'] .dashboard-quiet-link:hover,
-:root[data-theme='dark'] .dashboard-quick-button:hover > span {
-  background: hsl(var(--accent));
-}
-:root[data-theme='dark'] .dashboard-running-job {
-  background: var(--ui-surface-secondary);
-}
-:root[data-theme='dark'] .dashboard-running-dot {
-  background: var(--ui-success);
-}
-:root[data-theme='dark'] .dashboard-action-option {
-  background: var(--ui-surface);
-}
-:root[data-theme='dark'] .dashboard-action-option:hover {
-  background: var(--ui-surface-secondary);
-}
-:root[data-theme='dark'] .dashboard-action-option.is-selected {
-  border-color: var(--ui-accent);
-  background: var(--ui-selected);
-}
-:root[data-theme='dark'] .dashboard-action-icon {
-  background: hsl(var(--secondary));
-}
-:root[data-theme='dark'] .dashboard-choice-mark {
-  border-color: var(--ui-text-secondary);
-}
-:root[data-theme='dark'] .is-selected .dashboard-choice-mark {
-  border-color: var(--ui-accent);
-  background: var(--ui-surface-strong);
-}
-:root[data-theme='dark'] .dashboard-toolkit {
-  border-color: var(--ui-border);
-  background: var(--ui-feature-surface);
-  color: var(--ui-feature-foreground);
-  box-shadow: var(--ui-shadow-panel);
-}
-:root[data-theme='dark'] .dashboard-guide,
-:root[data-theme='dark'] .dashboard-activity-tabs {
-  background: var(--ui-surface);
-}
-:root[data-theme='dark'] .dashboard-queue > section > div:nth-child(2) > button {
-  background: var(--ui-surface-secondary);
-}
-:root[data-theme='dark'] .dashboard-queue > section > div:nth-child(2) > button:hover {
-  background: var(--ui-hover);
-}
 :root[data-theme='dark'] .atelier-access__brand-mark,
 :root[data-theme='dark'] .atelier-access__submit {
   color: hsl(var(--primary-foreground));
-}
-:root[data-theme='dark'][data-performance-preset='low-end'] .production-dashboard {
-  --dashboard-glass-filter: none;
-  --dashboard-glass-surface: var(--ui-surface);
-  --dashboard-glass-current: var(--ui-surface);
-  --dashboard-glass-summary: var(--ui-surface);
-  --dashboard-glass-active: var(--ui-surface);
-  --dashboard-glass-recent: var(--ui-surface);
-  --dashboard-glass-actions: var(--ui-surface);
-  --dashboard-glass-activity: var(--ui-surface);
-  --dashboard-glass-shadow: none;
 }
 :root[data-theme='dark'][data-performance-preset='low-end'] .application-frame {
   background: var(--ui-shell-frame);
@@ -149,18 +50,4 @@
   .application-frame[data-route='dashboard'] {
   background: var(--ui-shell-frame);
   box-shadow: none;
-}
-:root[data-theme='dark'][data-performance-preset='low-end'] .dashboard-toolkit {
-  box-shadow: none;
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-theme='dark'] .production-dashboard {
-    --dashboard-glass-surface: var(--ui-surface-strong);
-    --dashboard-glass-current: var(--ui-surface-strong);
-    --dashboard-glass-summary: var(--ui-surface-strong);
-    --dashboard-glass-active: var(--ui-surface-strong);
-    --dashboard-glass-recent: var(--ui-surface-strong);
-    --dashboard-glass-actions: var(--ui-surface-strong);
-    --dashboard-glass-activity: var(--ui-surface-strong);
-  }
 }

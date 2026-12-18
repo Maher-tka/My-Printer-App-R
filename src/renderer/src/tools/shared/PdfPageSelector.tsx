@@ -3,6 +3,9 @@ import { Check, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { useLanguage } from '@/i18n/useLanguage'
 import { Button } from '@/components/ui/button'
 
+// Keep a second page selector from scrolling the entire workspace on import.
+const thumbnailScroll = { block: 'nearest', inline: 'nearest', container: 'nearest' } as const
+
 export interface PdfPageThumbnail {
   pageNumber: number
   thumbnailDataUrl: string
@@ -54,7 +57,7 @@ export function PdfPageSelector({
   useEffect(() => {
     scrollRef.current
       ?.querySelector<HTMLElement>(`[data-page-number="${selectedPageNumber}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      ?.scrollIntoView(thumbnailScroll)
   }, [previews.length, selectedPageNumber])
   const commit = () => {
     const page = Number(pageDraft)

@@ -1,21 +1,11 @@
 import type { NumberArtwork } from '../types'
+import { encodeBytes, decodeBytes as artworkBytes } from '../../../lib/base64'
 import type { PDFDocumentProxy } from '../../booklet-montage/lib/pdfWorker'
 
 const MAX_FILE_BYTES = 30 * 1024 * 1024
 const MAX_IMAGE_PIXELS = 40_000_000
 
-export function artworkBytes(base64: string): Uint8Array {
-  const binary = atob(base64)
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
-}
-
-function encodeBytes(bytes: Uint8Array): string {
-  let binary = ''
-  for (let offset = 0; offset < bytes.length; offset += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-  }
-  return btoa(binary)
-}
+export { artworkBytes }
 
 export async function loadNumberArtwork(
   file: File,
@@ -37,14 +27,14 @@ export async function loadNumberArtwork(
   const artwork: NumberArtwork = {
     name: file.name,
     kind,
-    bytesBase64: encodeBytes(bytes),
+    bytesBase64: kind === 'jpeg' ? '' : encodeBytes(bytes),
     pageNumber: 1,
     pageCount: 1,
     widthMm: 0,
     heightMm: 0,
     previewDataUrl: ''
   }
-  if (kind === 'pdf') return changeNumberArtworkPage(artwork, pageNumber, previewMaxSize)
+  if (kind === 'pdf') return changeNumberArtworkPage(artwork, pageNumber, previewMaxSize, bytes)
   const url = URL.createObjectURL(new Blob([bytes], { type: 'image/' + kind }))
   try {
     const image = new Image()
@@ -95,14 +85,15 @@ export async function loadNumberArtwork(
 export async function changeNumberArtworkPage(
   artwork: NumberArtwork,
   pageNumber: number,
-  previewMaxSize = 1200
+  previewMaxSize = 1200,
+  previewBytes?: Uint8Array
 ): Promise<NumberArtwork> {
   if (artwork.kind !== 'pdf') return artwork
   if (!Number.isInteger(pageNumber) || pageNumber < 1)
     throw new Error('Choose a valid PDF page number.')
   const { loadPdfDocument, destroyPdfDocument, normalizePdfError } =
     await import('../../booklet-montage/lib/pdfWorker')
-  const pdf = await loadPdfDocument(artworkBytes(artwork.bytesBase64))
+  const pdf = await loadPdfDocument(previewBytes ?? artworkBytes(artwork.bytesBase64))
   try {
     if (pageNumber > pdf.numPages) throw new Error(`This PDF has ${pdf.numPages} pages.`)
     return { ...artwork, ...(await renderPdfArtworkPage(pdf, pageNumber, previewMaxSize)) }

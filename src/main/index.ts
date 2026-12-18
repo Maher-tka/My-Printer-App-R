@@ -2,9 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } fr
 import { mkdir, readFile } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { exportBuffer, planOutputFiles, writeExportFile } from './export-files.js'
+import { exportBuffer, planOutputFiles, writeExportFile, copyExportFile } from './export-files.js'
 import { registerAccountHandlers } from './account.js'
-import { registerPdfFileHandlers } from './pdf-files.js'
+import { readyPdfArchive, registerPdfFileHandlers } from './pdf-files.js'
 import { assertOnlineProductionAccess } from './online-account.js'
 import { registerAppUpdaterHandlers } from './app-updater.js'
 import { registerLicenseHandlers } from './licensing.js'
@@ -379,11 +379,10 @@ app.on('window-all-closed', () => {
   }
 })
 
-interface SaveFileRequest {
+type SaveFileRequest = {
   suggestedName: string
-  bytes: Uint8Array | ArrayBuffer | number[]
   filters: Array<{ name: string; extensions: string[] }>
-}
+} & ({ bytes: Uint8Array | ArrayBuffer | number[] } | { archiveId: string })
 
 interface WriteOutputFileRequest {
   fileName: string
@@ -420,14 +419,15 @@ function registerNativeFileHandlers(): void {
         return { ok: false, canceled: true }
       }
 
-      const files = await Promise.all(
-        result.filePaths.map(async (filePath) => ({
+      const files = []
+      for (const filePath of result.filePaths) {
+        files.push({
           fileName: basename(filePath),
           filePath,
           mimeType: imageMimeType(filePath),
-          bytes: new Uint8Array(await readFile(filePath))
-        }))
-      )
+          bytes: await readFile(filePath)
+        })
+      }
 
       return { ok: true, files }
     } catch (error) {
@@ -443,7 +443,10 @@ function registerBookletExportHandlers(): void {
     async (event, request: SaveFileRequest, context?: ExportContext) => {
       try {
         await assertOnlineProductionAccess('paid-tools', context?.toolId)
-        const bytes = exportBuffer(request.bytes)
+        const source =
+          'archiveId' in request
+            ? readyPdfArchive(event.sender.id, request.archiveId)
+            : exportBuffer(request.bytes)
         const previewRoot = fullBuild ? undefined : await ensurePreviewRoot(app.getPath('userData'))
         const owner = BrowserWindow.fromWebContents(event.sender)
         const options = {
@@ -470,7 +473,8 @@ function registerBookletExportHandlers(): void {
 
         const filePath = result.filePath
         if (previewRoot) await assertPreviewFilePath(previewRoot, filePath)
-        await writeExportFile(filePath, bytes)
+        if (typeof source === 'string') await copyExportFile(filePath, source)
+        else await writeExportFile(filePath, source)
         await recordFileExportResult({
           status: 'success',
           context,

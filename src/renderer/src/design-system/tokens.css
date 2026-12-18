@@ -32,6 +32,14 @@
   --ui-nav-active-foreground: #143f46;
   --ui-feature-surface: #135a65;
   --ui-feature-foreground: #f0fbfa;
+  /* Ink and paper for the workspace illustrations in both themes. */
+  --ui-print-paper: #fffdf6;
+  --ui-print-teal: #156473;
+  --ui-print-mint: #8edccc;
+  --ui-print-blue: #435bb0;
+  --ui-print-lilac: #c3c3fc;
+  --ui-print-amber: #ffc45e;
+  --ui-print-red: #d64a49;
   --ui-primary: var(--ui-accent);
   --ui-primary-hover: var(--ui-accent-hover);
   --ui-success: #53786a;

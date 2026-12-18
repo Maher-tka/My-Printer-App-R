@@ -1,4 +1,8 @@
 import type { PieceSourceFile, PieceSourceKind } from '../types'
+import {
+  encodeBytes as uint8ToBase64,
+  decodeBytes as base64ToUint8Array
+} from '../../../lib/base64'
 import { assertCanvasWithinLimit, resetCanvas } from '../../booklet-montage/lib/memoryCleanup'
 import { canvasToThumbnailBlob } from '../../booklet-montage/lib/thumbnailCache'
 
@@ -194,24 +198,4 @@ export function bytesToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }
 
-export function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  const chunkSize = 0x8000
-
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
-  }
-
-  return btoa(binary)
-}
-
-function base64ToUint8Array(value: string): Uint8Array {
-  const binary = atob(value)
-  const bytes = new Uint8Array(binary.length)
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-
-  return bytes
-}
+export { uint8ToBase64 }

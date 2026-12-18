@@ -19,7 +19,8 @@ import { Button } from '@/components/ui/button'
 import { ActionButton } from '@/components/ui/action-button'
 import { Input } from '@/components/ui/input'
 import { useLanguage } from '@/i18n/useLanguage'
-import { withPdf, renderPdfPage } from './conversions'
+import { withPdf } from './conversions'
+import { usePdfPreview } from './usePdfPreview'
 import { runPdfWorker } from './pdfWorkerClient'
 import { getPdfMemoryPolicy } from './memoryPolicy'
 import { buildEditorOverlays } from './pdfEditorExport'
@@ -96,15 +97,14 @@ export const PdfEditor = forwardRef<
   { input: PdfInput; disabled: boolean; onChanged: () => void }
 >(function PdfEditor({ input, disabled, onChanged }, ref) {
   const { t } = useLanguage()
-  const [page, setPage] = useState(0),
-    [preview, setPreview] = useState<{ url: string; width: number; height: number } | null>(null)
+  const [page, setPage] = useState(0)
   const [elements, setElements] = useState<Element[]>([]),
     [selected, setSelected] = useState<string | null>(null)
   const [mode, setMode] = useState<ElementKind | 'select'>('select'),
     [text, setText] = useState(''),
     [color, setColor] = useState('#172239'),
     [size, setSize] = useState(18)
-  const [error, setError] = useState('')
+  const { preview, error, setError, release } = usePdfPreview(input.bytes, page, 100)
   const history = useRef<Element[][]>([]),
     overlay = useRef<HTMLCanvasElement>(null),
     imageInput = useRef<HTMLInputElement>(null)
@@ -123,31 +123,6 @@ export const PdfEditor = forwardRef<
     setElements(next)
     onChanged()
   }
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let url = ''
-    setPreview(null)
-    setError('')
-    void withPdf(
-      input.bytes,
-      async (pdf) => {
-        const rendered = await renderPdfPage(pdf, page, 100, controller.signal)
-        if (controller.signal.aborted) return
-        url = URL.createObjectURL(
-          new Blob([new Uint8Array(rendered.bytes)], { type: 'image/jpeg' })
-        )
-        setPreview({ url, width: rendered.width, height: rendered.height })
-      },
-      controller.signal
-    ).catch((error) => {
-      if (!controller.signal.aborted) setError(String(error.message ?? error))
-    })
-    return () => {
-      controller.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [input, page])
 
   useEffect(() => {
     if (!preview) return
@@ -176,6 +151,7 @@ export const PdfEditor = forwardRef<
     ref,
     () => ({
       exportPdf: async (signal) => {
+        if (preview) release()
         const overlays = await buildEditorOverlays<Element, { page: number; png: Uint8Array }>(
           elements,
           (work) =>
@@ -207,7 +183,7 @@ export const PdfEditor = forwardRef<
         return runPdfWorker({ operation: 'overlay', bytes: input.bytes, overlays }, signal)
       }
     }),
-    [input, elements]
+    [input, elements, preview, release]
   )
 
   const point = (event: PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {

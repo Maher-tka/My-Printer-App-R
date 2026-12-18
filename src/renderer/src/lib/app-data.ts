@@ -12,6 +12,16 @@ export const printerTools: PrinterTool[] = [
     requiredFeature: 'paid-tools'
   },
   {
+    id: 'roller-montage',
+    route: 'roller-montage',
+    title: 'Roller Montage',
+    shortTitle: 'Roller Montage',
+    description: 'Arrange artwork on a roll and trim unused length',
+    status: 'active',
+    accent: 'green',
+    requiredFeature: 'paid-tools'
+  },
+  {
     id: 'pdf-tools',
     route: 'pdf-tools',
     title: 'PDF Tools',

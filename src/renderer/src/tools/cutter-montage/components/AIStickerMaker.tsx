@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ActionButton } from '@/components/ui/action-button'
 import { ImageStickerSheetReview } from './ImageStickerSheetReview'
-import { ImagePlus, Trash2, ZoomIn, ZoomOut, Scan, Sparkles } from 'lucide-react'
+import { ImagePlus, Trash2, ZoomIn, ZoomOut, Scan, Settings2, Sparkles } from 'lucide-react'
 import { bytesToArrayBuffer } from '../lib/sourcePreview'
+import { getPathBounds } from '../lib/pathBounds'
 import type { StickerSendOrder } from '../lib/stickerCutterAdapter'
 import { preparePngContourHandoff, type PngContourInput } from '../lib/pngContourHandoff'
 import {
@@ -26,6 +27,7 @@ import {
   updateStickerCutline,
   type StickerMaskBrushMode,
   type StickerBackgroundMode,
+  type StickerCutShape,
   type StickerMakerResult,
   type StickerMakerSettings
 } from '../lib/stickerMaker'
@@ -59,6 +61,10 @@ interface QueueItem {
 }
 
 type StickerPreviewMode = 'original' | 'result' | 'mask' | 'cut'
+
+function statusForCut(result: StickerMakerResult): 'Ready' | 'Review' {
+  return result.pathData && !result.requiresReview ? 'Ready' : 'Review'
+}
 
 function drawMaskPreview(
   canvas: HTMLCanvasElement | null,
@@ -100,12 +106,14 @@ export function AIStickerMaker({
     file: File
     widthMm: number
     initial?: ReviewedStickerBounds[]
+    shape?: 'circle'
   } | null>(null)
   const [sheetSettings, setSheetSettings] = useState(DEFAULT_STICKER_SHEET_SETTINGS)
   const [exportScope, setExportScope] = useState<'selected' | 'all'>('all')
   const [exportFormat, setExportFormat] = useState<'png' | 'pdf' | 'svg'>('png')
   const [backgroundMode, setBackgroundMode] = useState<StickerBackgroundMode>('auto')
-  const [cutScope, setCutScope] = useState<'selected' | 'all'>('all')
+  const [cutScope, setCutScope] = useState<'selected' | 'all'>('selected')
+  const [showSettings, setShowSettings] = useState(true)
   const [zoom, setZoom] = useState(1)
   const [previewBackground, setPreviewBackground] = useState('checker')
   const [previewSize, setPreviewSize] = useState({ width: 400, height: 400 })
@@ -125,6 +133,8 @@ export function AIStickerMaker({
   const sheetFileRef = useRef<HTMLInputElement>(null)
   const maskCanvasRef = useRef<HTMLCanvasElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
+  const reviewRef = useRef<HTMLDivElement>(null)
+  const reviewTrigger = useRef('[data-review-stickers]')
   const stopRef = useRef(false)
   const strokeRef = useRef<{
     itemId: string
@@ -209,6 +219,7 @@ export function AIStickerMaker({
       setProgress(null)
     }
     if (reviewCandidate && !stopRef.current) {
+      reviewTrigger.current = '[data-import-sticker-sheet]'
       setSelected(reviewCandidate.id)
       setImageReview({
         itemId: reviewCandidate.id,
@@ -220,6 +231,7 @@ export function AIStickerMaker({
 
   const openImageReview = (item: QueueItem) => {
     if (busy || item.status === 'Sent' || item.vectorArtwork || item.pdfSheet) return
+    reviewTrigger.current = '[data-review-stickers]'
     setImageReview({
       itemId: item.id,
       file: item.imageSheet?.file ?? item.file,
@@ -227,6 +239,21 @@ export function AIStickerMaker({
       initial: item.imageSheet
         ? [{ ...item.imageSheet.bounds, removeBackground: item.imageSheet.removeBackground }]
         : undefined
+    })
+  }
+
+  const reviewDetectedSplit = (item: QueueItem, shape?: 'circle') => {
+    if (busy || item.status === 'Sent' || item.vectorArtwork || !item.result?.splitRegions?.length)
+      return
+    reviewTrigger.current = shape
+      ? '[data-split-detected-circles]'
+      : '[data-split-detected-stickers]'
+    setImageReview({
+      itemId: item.id,
+      file: new File([bytesToArrayBuffer(item.result.png)], item.file.name, { type: 'image/png' }),
+      widthMm: item.widthMm,
+      initial: item.result.splitRegions,
+      shape
     })
   }
 
@@ -245,7 +272,12 @@ export function AIStickerMaker({
       for (const [index, crop] of crops.entries()) {
         if (stopRef.current) throw new Error(t('Sticker preparation canceled.'))
         const widthMm = Math.max(5, Math.min(920, target.widthMm * crop.widthFraction))
-        const cutSettings = { ...(original.cutSettings ?? settings), widthMm }
+        const originalSettings = original.cutSettings ?? settings
+        const cutSettings = {
+          ...originalSettings,
+          shape: target.shape ?? originalSettings.shape,
+          widthMm
+        }
         const result = await processSticker(crop.file, cutSettings, () => {}, 'keep')
         const name = target.initial && crops.length === 1 ? original.file.name : crop.file.name
         result.fileName = name
@@ -259,7 +291,7 @@ export function AIStickerMaker({
           preview: URL.createObjectURL(
             new Blob([bytesToArrayBuffer(result.png)], { type: 'image/png' })
           ),
-          status: result.pathData ? 'Ready' : 'Review',
+          status: statusForCut(result),
           result,
           initialMask: result.contourMask.slice(),
           undoMasks: [],
@@ -288,6 +320,9 @@ export function AIStickerMaker({
       setPreviewMode('cut')
       setCutScope('selected')
       setImageReview(null)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLButtonElement>('[data-sticker-id][aria-pressed=true]')?.focus()
+      )
       URL.revokeObjectURL(original.originalPreview)
       if (original.preview) URL.revokeObjectURL(original.preview)
       published = true
@@ -576,7 +611,7 @@ export function AIStickerMaker({
             entry.id === item.id
               ? {
                   ...entry,
-                  status: result.pathData ? 'Ready' : 'Review',
+                  status: statusForCut(result),
                   result,
                   cutOffsetMm: itemSettings.offsetMm,
                   cutSettings: itemSettings,
@@ -617,17 +652,14 @@ export function AIStickerMaker({
     if (busy) return
     const next = { ...settings, ...patch }
     if (!Number.isFinite(next.offsetMm) || next.offsetMm < 0 || next.offsetMm > 20) return
-    setSettings(next)
+    if (cutScope === 'all') setSettings(next)
     setItems((current) =>
       current.map((item) => {
-        if (!item.result || item.status === 'Sent' || item.status === 'Failed') return item
+        if (item.status === 'Sent') return item
         if (cutScope === 'selected' && item.id !== selected) return item
+        const itemSettings = { ...(item.cutSettings ?? settings), ...patch, widthMm: item.widthMm }
+        if (!item.result || item.status === 'Failed') return { ...item, cutSettings: itemSettings }
         try {
-          const itemSettings = {
-            ...(item.cutSettings ?? settings),
-            ...patch,
-            widthMm: item.widthMm
-          }
           const result = updateStickerCutline(item.result, itemSettings)
           return {
             ...item,
@@ -635,7 +667,7 @@ export function AIStickerMaker({
             cutOffsetMm: itemSettings.offsetMm,
             cutSettings: itemSettings,
             error: undefined,
-            status: result.pathData ? 'Ready' : 'Review'
+            status: statusForCut(result)
           }
         } catch (error) {
           return {
@@ -652,7 +684,7 @@ export function AIStickerMaker({
     if (!selected || !Number.isFinite(widthMm) || widthMm < 5 || widthMm > 920) return
     setItems((current) =>
       current.map((item) => {
-        if (item.id !== selected || item.status === 'Sent') return item
+        if (item.id !== selected || item.status === 'Sent' || item.widthMm === widthMm) return item
         if (!item.result || item.status === 'Failed') return { ...item, widthMm }
         const itemSettings = { ...(item.cutSettings ?? settings), widthMm }
         const result = updateStickerCutline(item.result, itemSettings)
@@ -663,7 +695,7 @@ export function AIStickerMaker({
           cutOffsetMm: itemSettings.offsetMm,
           cutSettings: itemSettings,
           error: undefined,
-          status: result.pathData ? 'Ready' : 'Review'
+          status: statusForCut(result)
         }
       })
     )
@@ -706,7 +738,7 @@ export function AIStickerMaker({
                 undoMasks,
                 redoMasks,
                 error: undefined,
-                status: result.pathData ? 'Ready' : 'Review'
+                status: statusForCut(result)
               }
             : entry
         )
@@ -904,6 +936,12 @@ export function AIStickerMaker({
 
   const active = items.find((item) => item.id === selected)
   const displaySettings = cutScope === 'selected' ? (active?.cutSettings ?? settings) : settings
+  const cannotEditCut = busy || (cutScope === 'selected' && (!active || active.status === 'Sent'))
+  const hasWaiting = items.some(
+    (item) => !item.isSheet && (item.status === 'Waiting' || item.status === 'Failed')
+  )
+  const reviewItem = items.find((item) => item.status === 'Review')
+  const splitCount = active?.vectorArtwork ? 0 : (active?.result?.splitRegions?.length ?? 0)
   const readyCount = items.filter((item) => item.status === 'Ready').length
   const readyCopies = items
     .filter((item) => item.status === 'Ready')
@@ -911,6 +949,7 @@ export function AIStickerMaker({
   const activeOffset = active?.cutOffsetMm ?? settings.offsetMm
   const outerWidthMm = active?.result ? active.result.widthMm + activeOffset * 2 : 1
   const outerHeightMm = active?.result ? active.result.heightMm + activeOffset * 2 : 1
+  const cutBounds = active?.result?.pathData ? getPathBounds(active.result.pathData) : null
   const aspectRatio = outerWidthMm / outerHeightMm
   const fittedWidth = Math.max(
     1,
@@ -945,14 +984,14 @@ export function AIStickerMaker({
         onClose={() => {
           setImageReview(null)
           requestAnimationFrame(() =>
-            document.querySelector<HTMLButtonElement>('[data-review-stickers]')?.focus()
+            document.querySelector<HTMLButtonElement>(reviewTrigger.current)?.focus()
           )
         }}
       />
     )
   return (
     <section
-      className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-lg border bg-card p-3"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-lg border bg-card p-3"
       aria-label={t('AI Sticker Maker')}
       aria-busy={busy}
     >
@@ -975,7 +1014,7 @@ export function AIStickerMaker({
           }}
         />
         <div
-          className="flex flex-wrap items-center gap-2"
+          className="flex min-w-0 flex-wrap items-center gap-2"
           role="group"
           aria-label={t('Import artwork')}
         >
@@ -999,6 +1038,7 @@ export function AIStickerMaker({
             {t('Import artwork')}
           </ActionButton>
           <ActionButton
+            data-import-sticker-sheet
             action="import"
             disabled={busy}
             onClick={() => sheetFileRef.current?.click()}
@@ -1036,21 +1076,24 @@ export function AIStickerMaker({
           )}
           <Button
             type="button"
-            disabled={
-              busy ||
-              !items.some(
-                (item) => !item.isSheet && (item.status === 'Waiting' || item.status === 'Failed')
-              )
-            }
-            variant={
-              items.some((item) => !item.isSheet && item.status === 'Waiting')
-                ? 'default'
-                : 'outline'
-            }
+            disabled={busy || !hasWaiting}
+            variant={hasWaiting ? 'default' : 'outline'}
             onClick={() => void processAll()}
           >
             {t(busy ? 'Processing…' : 'Process all')}
           </Button>
+          {!busy && !hasWaiting && reviewItem && (
+            <Button
+              type="button"
+              onClick={() => {
+                setSelected(reviewItem.id)
+                setPreviewMode('cut')
+                requestAnimationFrame(() => reviewRef.current?.focus())
+              }}
+            >
+              {t('Review cut')}
+            </Button>
+          )}
         </div>
         <div
           className="flex flex-wrap items-center gap-2"
@@ -1071,11 +1114,7 @@ export function AIStickerMaker({
           </ActionButton>
           <Button
             type="button"
-            variant={
-              readyCount && !items.some((item) => !item.isSheet && item.status === 'Waiting')
-                ? 'default'
-                : 'outline'
-            }
+            variant={readyCount && !hasWaiting && !reviewItem ? 'default' : 'outline'}
             disabled={!readyCount || busy}
             onClick={sendReady}
           >
@@ -1083,12 +1122,22 @@ export function AIStickerMaker({
             {readyCopies > 0 ? ` · ${readyCopies} ${readyCopies === 1 ? 'copy' : 'copies'}` : ''}
           </Button>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-controls="ai-sticker-settings"
+          aria-expanded={showSettings}
+          onClick={() => setShowSettings(!showSettings)}
+        >
+          <Settings2 aria-hidden="true" />
+          {t('Settings')}
+        </Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
           {t('Close')}
         </Button>
       </div>
       <div
-        className="flex min-h-0 flex-1 gap-3"
+        className="flex min-h-0 min-w-0 flex-1 gap-3"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault()
@@ -1096,9 +1145,9 @@ export function AIStickerMaker({
         }}
       >
         <div className="w-44 shrink-0 space-y-2 overflow-y-auto rounded-md border bg-muted/20 p-2 xl:w-56">
-          <div className="flex items-center justify-between px-1 py-1 text-xs font-medium">
+          <div className="flex items-center justify-between gap-2 px-1 py-1 text-xs font-medium">
             <span>{t('Artwork queue')}</span>
-            <span className="text-muted-foreground">
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">
               {items.length} {items.length === 1 ? 'image' : 'images'}
             </span>
           </div>
@@ -1125,18 +1174,19 @@ export function AIStickerMaker({
                 <img
                   src={item.preview ?? item.originalPreview}
                   alt=""
-                  className="h-10 w-10 shrink-0 rounded border bg-white object-contain"
+                  className="h-8 w-8 shrink-0 rounded border bg-white object-contain xl:h-10 xl:w-10"
                 />
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{item.file.name}</span>
                   <span
-                    className={`block ${item.status === 'Ready' ? 'text-emerald-600 dark:text-emerald-400' : item.status === 'Failed' ? 'text-destructive' : 'text-muted-foreground'}`}
+                    className={`block ${item.status === 'Ready' ? 'text-emerald-600 dark:text-emerald-400' : item.status === 'Failed' ? 'text-destructive' : item.status === 'Review' ? 'text-amber-800 dark:text-amber-300' : 'text-muted-foreground'}`}
                   >
-                    {item.isSheet ? t('Sticker sheet') : t(item.status)}
+                    {item.isSheet
+                      ? t('Sticker sheet')
+                      : t(item.status === 'Review' ? 'Needs review' : item.status)}
                   </span>
-                  <span className="text-muted-foreground">
-                    {Number(item.widthMm.toFixed(2))} mm · {item.quantity}{' '}
-                    {item.quantity === 1 ? 'copy' : 'copies'}
+                  <span className="block truncate text-muted-foreground">
+                    {Number(item.widthMm.toFixed(1))} mm · ×{item.quantity}
                   </span>
                   {item.error && <span className="block text-destructive">{item.error}</span>}
                 </span>
@@ -1212,6 +1262,121 @@ export function AIStickerMaker({
               <option value="dark">{t('Dark background')}</option>
             </select>
           </div>
+          {active?.result && active.status !== 'Sent' && (
+            <div className="flex flex-wrap items-center gap-1 border-b bg-background px-2 py-1">
+              <label className="flex items-center gap-2 px-1 text-xs font-medium">
+                {t('Cut shape')}
+                <select
+                  value={displaySettings.shape ?? 'auto'}
+                  disabled={cannotEditCut}
+                  onChange={(event) => {
+                    changeSettings({ shape: event.target.value as StickerCutShape })
+                    setPreviewMode('cut')
+                  }}
+                  className="min-w-0 rounded border bg-background px-2 py-1"
+                >
+                  <option value="auto">{t('Auto contour')}</option>
+                  <option value="circle">{t('Circle')}</option>
+                  <option value="oval">{t('Oval')}</option>
+                  <option value="rounded-rectangle">{t('Rounded rectangle')}</option>
+                </select>
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setBrushMode('restore')
+                  setPreviewMode('mask')
+                  setShowSettings(true)
+                }}
+              >
+                {t('Keep pixels')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setBrushMode('erase')
+                  setPreviewMode('mask')
+                  setShowSettings(true)
+                }}
+              >
+                {t('Remove pixels')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={t('Undo mask edit')}
+                disabled={busy || !active.undoMasks.length}
+                onClick={undoMask}
+              >
+                {t('Undo')}
+              </Button>
+            </div>
+          )}
+          {active?.result && (active.status === 'Review' || splitCount > 1) && (
+            <div
+              ref={reviewRef}
+              tabIndex={-1}
+              className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2 text-xs"
+            >
+              {active.status === 'Review' && (
+                <div className="min-w-32 flex-1 space-y-0.5">
+                  <p className="font-medium">{t('Needs review')}</p>
+                  {active.error && <p>{t(active.error)}</p>}
+                  {active.result.warnings.map((warning) => (
+                    <p key={warning}>{t(warning)}</p>
+                  ))}
+                </div>
+              )}
+              {splitCount > 1 && active.status !== 'Sent' && (
+                <>
+                  <Button
+                    data-split-detected-stickers
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => reviewDetectedSplit(active)}
+                  >
+                    {t('Split into {count} stickers').replace('{count}', String(splitCount))}
+                  </Button>
+                  <Button
+                    data-split-detected-circles
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => reviewDetectedSplit(active, 'circle')}
+                  >
+                    {t('Split into circles')}
+                  </Button>
+                </>
+              )}
+              {active.status === 'Review' && active.result.pathData && !active.error && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    setItems((current) =>
+                      current.map((item) =>
+                        item.id === active.id ? { ...item, status: 'Ready' } : item
+                      )
+                    )
+                  }
+                >
+                  {t('Use this cut')}
+                </Button>
+              )}
+            </div>
+          )}
           <div
             ref={previewRef}
             className="min-h-0 flex-1 overflow-auto"
@@ -1316,6 +1481,13 @@ export function AIStickerMaker({
               <span>
                 Artwork: {active.result.widthMm.toFixed(1)} × {active.result.heightMm.toFixed(1)} mm
               </span>
+              {cutBounds && (
+                <span>
+                  {t('Cut size')} · {(cutBounds.width * outerWidthMm).toFixed(1)} ×{' '}
+                  {(cutBounds.height * outerHeightMm).toFixed(1)} mm
+                </span>
+              )}
+              {active.result.fittedCircle && <span>{t('Circle fitted automatically')}</span>}
               <span>
                 {active.result.widthPx} × {active.result.heightPx} px ·{' '}
                 {Math.round(active.result.widthPx / (active.result.widthMm / 25.4))} DPI
@@ -1326,7 +1498,11 @@ export function AIStickerMaker({
             </div>
           )}
         </div>
-        <div className="w-48 shrink-0 space-y-3 overflow-y-auto pr-1 text-sm xl:w-56">
+        <div
+          id="ai-sticker-settings"
+          hidden={!showSettings}
+          className="w-40 shrink-0 space-y-3 overflow-y-auto pe-1 text-sm lg:w-48 xl:w-56"
+        >
           {previewMode === 'mask' && active?.result && (
             <div className="space-y-2 rounded-md border bg-muted/30 p-2">
               <p className="font-medium">{t('Correct mask')}</p>
@@ -1674,7 +1850,7 @@ export function AIStickerMaker({
               step="0.5"
               key={`offset-${active?.id}-${cutScope}-${displaySettings.offsetMm}`}
               defaultValue={displaySettings.offsetMm}
-              disabled={busy}
+              disabled={cannotEditCut}
               onBlur={(event) => {
                 const value = Number(event.currentTarget.value)
                 if (
@@ -1699,7 +1875,7 @@ export function AIStickerMaker({
               min="1"
               max="254"
               value={displaySettings.threshold}
-              disabled={busy}
+              disabled={cannotEditCut}
               onChange={(event) => changeSettings({ threshold: Number(event.target.value) })}
               className="mt-1 w-full"
             />
@@ -1709,7 +1885,9 @@ export function AIStickerMaker({
             {t('Contour smoothing')}
             <select
               value={displaySettings.smoothing}
-              disabled={busy}
+              disabled={
+                cannotEditCut || !!(displaySettings.shape && displaySettings.shape !== 'auto')
+              }
               onChange={(event) => changeSettings({ smoothing: Number(event.target.value) })}
               className="mt-1 w-full rounded border bg-background p-2"
             >
@@ -1725,11 +1903,12 @@ export function AIStickerMaker({
                 : 'Cut settings apply to all unsent stickers.'
             )}
           </p>
-          {active?.result?.warnings.map((warning) => (
-            <p key={warning} className="text-amber-700">
-              {warning}
-            </p>
-          ))}
+          {active?.status !== 'Review' &&
+            active?.result?.warnings.map((warning) => (
+              <p key={warning} className="text-amber-700 dark:text-amber-300">
+                {t(warning)}
+              </p>
+            ))}
           <p className="text-xs text-muted-foreground">
             {t('The model downloads once, then runs locally. Artwork stays on this machine.')}
           </p>

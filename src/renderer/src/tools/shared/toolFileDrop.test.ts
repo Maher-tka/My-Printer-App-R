@@ -11,6 +11,14 @@ for (const route of Object.keys(toolDropFormats) as (keyof typeof toolDropFormat
 }
 assert.equal(isFileDropTool('settings'), false)
 assert.equal(isFileDropTool('dashboard'), false)
+assert.equal(
+  validateToolFileDrop(
+    'roller-montage',
+    ['a.AI', 'b.PDF', 'c.jpeg', 'd.png'].map((name) => file(name))
+  ),
+  null
+)
+assert.ok(validateToolFileDrop('roller-montage', [file('bad.svg')]))
 assert.equal(validateToolFileDrop('card-montage', [file('front.png'), file('back.jpg')]), null)
 assert.equal(validateToolFileDrop('card-montage', [file('front.pdf'), file('back.png')]), null)
 assert.ok(

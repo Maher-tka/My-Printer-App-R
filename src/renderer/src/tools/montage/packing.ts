@@ -12,7 +12,7 @@ interface PackedSheet {
   bottom: number
 }
 
-type Split = 'longer' | 'full-width' | 'full-height'
+type Split = 'longer' | 'full-width' | 'full-height' | 'maximal'
 type Score = 'area' | 'length'
 const EPSILON = 1e-7
 
@@ -21,10 +21,19 @@ export function packMontage(
   area: Rect,
   gapX: number,
   gapY: number,
-  trimLength: boolean
+  trimLength: boolean,
+  pinnedSheets?: Placement[][]
 ): Placement[][] {
   const pack = (order: ArtworkRun[], score: Score, split: Split): PackedSheet[] => {
-    const sheets: PackedSheet[] = []
+    const sheets: PackedSheet[] = (pinnedSheets ?? []).map((placements) => {
+      let free = [area]
+      let bottom = area.y
+      for (const slot of placements) {
+        free = reserve(free, slot, gapX, gapY, split)
+        bottom = Math.max(bottom, slot.y + slot.height)
+      }
+      return { free, placements: [...placements], bottom }
+    })
     for (const run of order) {
       for (let copy = 0; copy < run.copies; copy += 1) {
         const placed = sheets.some((sheet) => placeArtwork(sheet, run, gapX, gapY, score, split))
@@ -57,6 +66,11 @@ export function packMontage(
     pack(largestFirst, 'length', 'full-height'),
     pack(widestFirst, 'length', 'full-width')
   ]
+  // Overlapping free rectangles can recover space across guillotine cuts.
+  // Bound the extra search on large rolls to keep editing responsive.
+  if (pinnedSheets && runs.length + pinnedSheets.flat().length <= 160) {
+    candidates.push(pack(largestFirst, 'length', 'maximal'), pack(longestFirst, 'area', 'maximal'))
+  }
   // Fixed stock is consumed by the sheet. Trimmed roll stock is consumed by length.
   for (const candidate of candidates) {
     const lengthDifference = usedLength(candidate) - usedLength(best)
@@ -113,6 +127,12 @@ function placeArtwork(
   if (!best) return false
 
   const { placement, regionIndex } = best
+  if (split === 'maximal') {
+    sheet.free = reserve(sheet.free, placement, gapX, gapY, split)
+    sheet.placements.push(placement)
+    sheet.bottom = Math.max(sheet.bottom, placement.y + placement.height)
+    return true
+  }
   const region = sheet.free[regionIndex]
   const reservedWidth = placement.width + gapX
   const reservedHeight = placement.height + gapY
@@ -140,4 +160,50 @@ function placeArtwork(
   sheet.placements.push(placement)
   sheet.bottom = Math.max(sheet.bottom, placement.y + placement.height)
   return true
+}
+
+// Clip every free region against an arbitrary occupied box. For the fast
+// partitions the four remnants are disjoint. Maximal rectangles may overlap
+// one another, so each subsequent placement must be removed from all of them.
+function reserve(free: Rect[], slot: Rect, gapX: number, gapY: number, split: Split): Rect[] {
+  const right = slot.x + slot.width + gapX
+  const bottom = slot.y + slot.height + gapY
+  const result: Rect[] = []
+  for (const rect of free) {
+    const x2 = rect.x + rect.width
+    const y2 = rect.y + rect.height
+    if (
+      x2 <= slot.x + EPSILON ||
+      y2 <= slot.y + EPSILON ||
+      rect.x >= right - EPSILON ||
+      rect.y >= bottom - EPSILON
+    ) {
+      result.push(rect)
+      continue
+    }
+    const vertical = split === 'full-height' || (split === 'longer' && rect.height > rect.width)
+    const fullX = !vertical
+    const fullY = vertical || split === 'maximal'
+    const x = fullX ? rect.x : Math.max(rect.x, slot.x)
+    const y = fullY ? rect.y : Math.max(rect.y, slot.y)
+    const width = (fullX ? x2 : Math.min(x2, right)) - x
+    const height = (fullY ? y2 : Math.min(y2, bottom)) - y
+    if (slot.y > rect.y + EPSILON) result.push({ x, y: rect.y, width, height: slot.y - rect.y })
+    if (bottom < y2 - EPSILON) result.push({ x, y: bottom, width, height: y2 - bottom })
+    if (slot.x > rect.x + EPSILON) result.push({ x: rect.x, y, width: slot.x - rect.x, height })
+    if (right < x2 - EPSILON) result.push({ x: right, y, width: x2 - right, height })
+  }
+  if (split !== 'maximal') return result
+  return result.filter(
+    (a, i) =>
+      !result.some(
+        (b, j) =>
+          i !== j &&
+          (j < i || b.width > a.width || b.height > a.height) &&
+          a.x >= b.x &&
+          a.y >= b.y &&
+          a.x + a.width <= b.x + b.width &&
+          a.y + a.height <= b.y + b.height
+      )
+  )
 }

@@ -29,6 +29,7 @@ import { writeProjectRecovery } from '@/projects/recoverySave'
 import type { SequentialProject } from '@/tools/sequential-number/types'
 import { DEFAULT_CARD_SETTINGS, type CardMontageDraft } from '@/tools/card-montage/types'
 import type { MontageDraft } from '@/tools/montage/artwork'
+import type { RollDraft } from '@/tools/roller-montage/roll'
 import { DEFAULT_MONTAGE_SETTINGS } from '@/tools/montage/layout'
 import type { AppRoute, PageMeta } from '@/types/navigation'
 import type {
@@ -41,6 +42,9 @@ import type { AutosaveEntry } from '../../../shared/release-types'
 
 const MontagePage = lazy(async () => ({
   default: (await import('@/tools/montage/MontagePage')).MontagePage
+}))
+const RollerMontagePage = lazy(async () => ({
+  default: (await import('@/tools/roller-montage/RollerMontagePage')).RollerMontagePage
 }))
 const SequentialNumberPage = lazy(async () => ({
   default: (await import('@/tools/sequential-number/SequentialNumberPage')).SequentialNumberPage
@@ -87,6 +91,10 @@ const HardcoverCoverPage = lazy(async () => ({
 
 const pageMeta: Record<AppRoute, PageMeta> = {
   montage: { title: 'Montage', subtitle: 'Arrange mixed artwork on sheets' },
+  'roller-montage': {
+    title: 'Roller Montage',
+    subtitle: 'Arrange artwork on a roll and trim unused length'
+  },
   'pdf-tools': { title: 'PDF Tools', subtitle: '' },
   'card-montage': {
     title: 'Card Montage',
@@ -141,6 +149,7 @@ const pageMeta: Record<AppRoute, PageMeta> = {
 const appRoutes = new Set<AppRoute>([
   'pdf-tools',
   'montage',
+  'roller-montage',
   'dashboard',
   'card-montage',
   'booklet-montage',
@@ -224,6 +233,9 @@ export function App(): JSX.Element {
     items: [],
     settings: { ...DEFAULT_MONTAGE_SETTINGS }
   }))
+  const montageFileInput = useRef<HTMLInputElement>(null)
+  const [rollDraft, setRollDraft] = useState<RollDraft | null>(null)
+  const rollFileInput = useRef<HTMLInputElement>(null)
   const [cardDraft, setCardDraft] = useState<CardMontageDraft>(() => ({
     artwork: null,
     back: null,
@@ -755,6 +767,13 @@ export function App(): JSX.Element {
       onSignOut={() => void signOut()}
       onOpenProject={() => void openProject()}
       onOpenImageFile={() => void openImageFile()}
+      onImportArtwork={
+        activeRoute === 'montage' || activeRoute === 'roller-montage'
+          ? showToolAccessOverlay
+            ? null
+            : () => (activeRoute === 'montage' ? montageFileInput : rollFileInput).current?.click()
+          : undefined
+      }
     >
       {toolDropError && (
         <div
@@ -821,6 +840,8 @@ export function App(): JSX.Element {
       {activeRoute === 'dashboard' && (
         <Suspense fallback={<ToolLoadingFallback label={t('Loading Dashboard...')} />}>
           <DashboardPage
+            onDropToolFiles={dropToolFiles}
+            fileDropBusy={toolDropNavigating || Boolean(toolFileImport)}
             onOpenJob={(jobId) => void openJob(jobId)}
             licenseState={license.state}
             isLicenseLoading={license.isLoading}
@@ -837,8 +858,20 @@ export function App(): JSX.Element {
             droppedFileImport={toolFileImport?.route === 'montage' ? toolFileImport : null}
             onDroppedFileImportConsumed={consumeToolFileImport}
             draft={montageDraft}
+            fileInput={montageFileInput}
             onDraftChange={setMontageDraft}
             onNavigate={navigate}
+          />
+        </Suspense>
+      )}
+      {activeRoute === 'roller-montage' && !showToolAccessOverlay && (
+        <Suspense fallback={<ToolLoadingFallback label={t('Roller Montage')} />}>
+          <RollerMontagePage
+            droppedFileImport={toolFileImport?.route === 'roller-montage' ? toolFileImport : null}
+            onDroppedFileImportConsumed={consumeToolFileImport}
+            draft={rollDraft}
+            fileInput={rollFileInput}
+            onDraftChange={setRollDraft}
           />
         </Suspense>
       )}

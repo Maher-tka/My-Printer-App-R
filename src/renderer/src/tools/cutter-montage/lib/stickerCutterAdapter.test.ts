@@ -1,5 +1,13 @@
 import { strict as assert } from 'node:assert'
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, rgb } from 'pdf-lib'
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  rgb
+} from 'pdf-lib'
 import { createStickerCutterAssets, resizeFinishedStickerWidth } from './stickerCutterAdapter'
 import { makeOffsetPath, type StickerMakerResult } from './stickerMaker'
 import { createPlacedPieceFromPreset } from './piecePresets'
@@ -7,6 +15,8 @@ import { autoArrangePieces } from './nesting'
 import { DEFAULT_CUTTER_SHEET } from './cutterLayout'
 import { getDefaultCutterExportSettings } from './exportPresets'
 import { exportCutterPdf } from './pdfCutExport'
+import { exportCutterSvg } from './svgExport'
+import { exportCutterEps } from './epsExport'
 import { createCutterProjectFile, deserializeCutterProjectPayload } from '@/projects/projectFiles'
 import type { CutterProject } from '../types'
 import { getFinishedPieceSize, resizeFinishedPiece } from './pieceSize'
@@ -167,6 +177,52 @@ const project: CutterProject = {
   exportSettings: getDefaultCutterExportSettings()
 }
 const pdf = await PDFDocument.load(await (await exportCutterPdf(project)).blob.arrayBuffer())
+const streams = pdf.getPage(0).node.Contents() as PDFArray
+const operators = Array.from({ length: streams.size() }, (_, i) =>
+  new TextDecoder().decode(decodePDFRawStream(streams.lookup(i, PDFRawStream)).decode())
+).join('')
+const cutOperators = operators.split('/CutContour CS')[1].split('\nS')[0]
+const curves = (result.pathData.match(/ C /g) ?? []).length
+assert.ok(curves > 0, 'automatic cut has curved corners')
+assert.equal((cutOperators.match(/ c\b/g) ?? []).length, curves, 'PDF preserves all cut curves')
+assert.equal(((await exportCutterEps(project).blob.text()).match(/curveto/g) ?? []).length, curves)
+assert.ok((await (await exportCutterSvg(project)).blob.text()).includes(result.pathData))
+const circle = makeOffsetPath(
+  mask,
+  10,
+  10,
+  {
+    widthMm: 80,
+    offsetMm: 2,
+    threshold: 128,
+    smoothing: 1,
+    shape: 'circle'
+  },
+  60
+)
+const circleAssets = createStickerCutterAssets({ ...result, ...circle, heightMm: 60 }, 2, [])
+const diameter = getFinishedPieceSize(circleAssets.piece)
+assert.ok(Math.abs(diameter.widthCm - diameter.heightCm) < 0.0001)
+const circleProject = {
+  ...project,
+  sources: [circleAssets.source],
+  pieces: [circleAssets.piece],
+  placedPieces: [createPlacedPieceFromPreset(circleAssets.piece, 3, 3)]
+}
+const circleSvg = await (await exportCutterSvg(circleProject)).blob.text()
+assert.ok(circleSvg.includes(circle.pathData), 'SVG uses the reviewed contour')
+assert.match(
+  await exportCutterEps(circleProject).blob.text(),
+  /curveto/,
+  'EPS retains curved geometry'
+)
+assert.equal(
+  (
+    await PDFDocument.load(await (await exportCutterPdf(circleProject)).blob.bytes())
+  ).getPageCount(),
+  1
+)
+URL.revokeObjectURL(circleAssets.source.previewUrl)
 const oc = pdf.catalog.lookup(PDFName.of('OCProperties'), PDFDict)
 const groups = oc.lookup(PDFName.of('OCGs'), PDFArray)
 assert.deepEqual(

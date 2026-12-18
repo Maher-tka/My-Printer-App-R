@@ -13,8 +13,8 @@ export const SUBSCRIPTION_TOOLS = [
 export type SubscriptionToolId = (typeof SUBSCRIPTION_TOOLS)[number]['id']
 
 export function getSubscriptionToolId(toolId: string): SubscriptionToolId | undefined {
-  // Both montage workspaces use the existing montage entitlement.
-  return toolId === 'montage'
+  // All sheet and roll montage workspaces share the existing montage entitlement.
+  return toolId === 'montage' || toolId === 'roller-montage'
     ? 'card-montage'
     : SUBSCRIPTION_TOOLS.find((tool) => tool.id === toolId)?.id
 }

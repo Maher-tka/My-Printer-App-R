@@ -171,11 +171,14 @@ export interface PdfInput {
   pages?: number
   thumbnail?: string
 }
-export interface PdfOutput {
+export interface PdfByteOutput {
   name: string
   bytes: Uint8Array
   mime: string
 }
+export type PdfOutput =
+  | PdfByteOutput
+  | { name: string; mime: 'application/zip'; archiveId: string; size: number }
 export interface PdfOptions {
   ranges: string
   splitMode: 'ranges' | 'every'

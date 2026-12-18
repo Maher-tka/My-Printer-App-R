@@ -29,6 +29,14 @@ const pt = (mm: number) => (mm * 72) / 25.4
 const close = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-5, `${actual} != ${expected}`)
 const settings = { ...DEFAULT_CARD_SETTINGS, cutMarks: false }
+const untrimmed = await PDFDocument.create()
+untrimmed.addPage([100, 120])
+const originalBytes = await untrimmed.save()
+assert.equal(
+  await cardPdfPreviewBytes(originalBytes),
+  originalBytes,
+  'Unchanged page bounds reuse the original PDF'
+)
 
 // Trim is the finished artboard; the surrounding bleed and printer marks must
 // not change sizing or appear in either preview or output.

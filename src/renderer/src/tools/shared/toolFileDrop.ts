@@ -3,6 +3,7 @@ import { planHardcoverPdfDrop } from '../hardcover-cover/lib/pdfDrop'
 
 export const toolDropFormats = {
   montage: 'PDF, PNG, JPG',
+  'roller-montage': 'JPG, PNG, PDF, AI',
   'card-montage': 'AI, EPS, PDF, PNG, JPG',
   'booklet-montage': 'PDF, PNG, JPG',
   'hardcover-cover': 'PDF',
@@ -26,6 +27,7 @@ export function isFileDropTool(route: AppRoute): route is FileDropTool {
 
 const extensions: Record<FileDropTool, RegExp> = {
   montage: /\.(pdf|png|jpe?g)$/i,
+  'roller-montage': /\.(ai|pdf|png|jpe?g)$/i,
   'card-montage': /\.(ai|eps|pdf|png|jpe?g)$/i,
   'booklet-montage': /\.(pdf|png|jpe?g)$/i,
   'hardcover-cover': /\.pdf$/i,

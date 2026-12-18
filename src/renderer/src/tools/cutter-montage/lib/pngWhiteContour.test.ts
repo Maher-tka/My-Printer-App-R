@@ -21,6 +21,18 @@ assert.ok(
   'cut stays 2 mm outside the original artwork on each side'
 )
 assert.equal(geometry.regions, 1)
+assert.match(geometry.cutPath, / C /, 'the inset cutter rounds the label corners')
+const disc = Uint8Array.from({ length: 256 * 256 }, (_, i) =>
+  Math.hypot((i % 256) - 127.5, Math.floor(i / 256) - 127.5) < 90 ? 255 : 0
+)
+const round = makePngWhiteContourGeometry(disc, 256, 256, 80, 4, DEFAULT_PNG_WHITE_CONTOUR)
+assert.equal((round.cutPath.match(/ A /g) ?? []).length, 4, 'round PNG gets one circular cut')
+const thinBleed = makePngWhiteContourGeometry(disc, 256, 256, 80, 4, {
+  ...DEFAULT_PNG_WHITE_CONTOUR,
+  insetMm: 0.2
+})
+assert.equal(thinBleed.whitePath, round.whitePath, 'cut smoothing never changes printed bleed')
+assert.doesNotMatch(thinBleed.cutPath, / [AC] /, 'keep the full inset when there is no spare bleed')
 const smallDetail = mask.slice()
 smallDetail[0] = 255
 assert.equal(

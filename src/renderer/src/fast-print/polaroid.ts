@@ -108,7 +108,7 @@ export async function printPolaroid(batch: FastPrintBatchSource): Promise<void> 
       const source = await window.fastPrint.file(index)
       label('file', source.name)
       if (source.extension === '.pdf') {
-        const pdf = await loadPdfDocument(new Uint8Array(source.bytes))
+        const pdf = await loadPdfDocument(source.bytes)
         try {
           if (pages + pdf.numPages > FAST_PRINT_MAX_PAGES)
             throw new Error(`Choose up to ${FAST_PRINT_MAX_PAGES} photos or PDF pages.`)

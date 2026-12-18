@@ -13,16 +13,17 @@ export async function mergePdfs(
   for (const [index, input] of inputs.entries()) {
     signal?.throwIfAborted()
     const document = await PDFDocument.load(input.bytes)
-    const indices = document.getPageIndices()
-    for (let start = 0; start < indices.length; start += 32) {
-      signal?.throwIfAborted()
-      const pages = await result.copyPages(document, indices.slice(start, start + 32))
-      pages.forEach((page) => result.addPage(page))
-    }
+    signal?.throwIfAborted()
+    // Each copyPages call creates a new copier. Share fonts and images across
+    // the entire source. Cancellation terminates the worker even during copying.
+    const pages = await result.copyPages(document, document.getPageIndices())
+    pages.forEach((page) => result.addPage(page))
     progress?.(index + 1, inputs.length)
   }
   return saveGeneratedPdf(result, {}, encoder)
 }
+
+export type SplitPartWriter = (bytes: Uint8Array, index: number) => Promise<void>
 
 export async function splitPdf(
   bytes: Uint8Array,
@@ -31,26 +32,29 @@ export async function splitPdf(
   signal?: AbortSignal,
   progress?: (current: number, total: number) => void,
   maxOutputBytes = Infinity,
-  encoder?: GeneratedPdfEncoder
+  encoder?: GeneratedPdfEncoder,
+  writePart?: SplitPartWriter
 ): Promise<Uint8Array[]> {
   const document = await PDFDocument.load(bytes)
-  const groups = every
-    ? document.getPageIndices().map((page) => [page])
-    : parsePageGroups(ranges, document.getPageCount())
+  const groups = every ? undefined : parsePageGroups(ranges, document.getPageCount())
+  const count = groups?.length ?? document.getPageCount()
   const outputs: Uint8Array[] = []
   let outputBytes = 0
-  for (const group of groups) {
+  for (let index = 0; index < count; index++) {
     signal?.throwIfAborted()
+    const group = groups?.[index] ?? [index]
     const result = await PDFDocument.create()
     ;(await result.copyPages(document, group)).forEach((page) => result.addPage(page))
-    const bytes = await saveGeneratedPdf(result, {}, encoder)
+    // Avoid a native process launch for every page of a large split job.
+    const bytes = await saveGeneratedPdf(result, {}, count > 32 ? undefined : encoder)
     outputBytes += bytes.length
     if (outputBytes > maxOutputBytes)
       throw new Error(
         'The output exceeds the current memory budget. Select fewer pages or reduce the resolution.'
       )
-    outputs.push(bytes)
-    progress?.(outputs.length, groups.length)
+    if (writePart && count > 1) await writePart(bytes, index)
+    else outputs.push(bytes)
+    progress?.(index + 1, count)
   }
   return outputs
 }
@@ -69,7 +73,7 @@ export async function optimizePdf(
     },
     encoder
   )
-  return optimized.length < bytes.length ? optimized : bytes.slice()
+  return optimized.length < bytes.length ? optimized : bytes
 }
 
 export interface PageOverlay {
@@ -85,6 +89,8 @@ export async function overlayPdf(
   for (const overlay of overlays) {
     const page = document.getPage(overlay.page)
     const image = await document.embedPng(overlay.png)
+    // Release the decoded color and alpha planes before loading the next page.
+    await image.embed()
     const { width, height } = page.getSize()
     const rotation = ((page.getRotation().angle % 360) + 360) % 360
     const crop = page.getCropBox()

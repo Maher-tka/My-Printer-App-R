@@ -27,7 +27,16 @@ class CanvasStub {
     this.allocations.push(value)
   }
   getContext() {
-    return { fillStyle: '', fillRect() {}, save() {}, restore() {} }
+    return {
+      fillStyle: '',
+      fillRect() {},
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      drawImage() {}
+    }
   }
   toBlob(callback: BlobCallback, type: string) {
     setTimeout(() => {
@@ -110,6 +119,47 @@ try {
     isCanceledError,
     'canceling the last streamed sheet cannot report success'
   )
+
+  const oldBitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap')
+  let decoded = 0
+  let open = 0
+  const photos = Array.from({ length: 12 }, (_, index) => ({
+    id: String(index),
+    name: 'photo.jpg',
+    kind: 'image' as const,
+    mimeType: 'image/jpeg',
+    bytes: new Uint8Array([1]),
+    pageCount: 1
+  }))
+  const photoSheets = generateBookletSheets(
+    photos.map((source, i) => ({
+      ...createBlankPage(i + 1),
+      sourceId: source.id,
+      sourceType: source.kind,
+      kind: source.kind
+    }))
+  )
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async () => {
+      assert.equal(open, 0, 'release the previous photo before decoding the next')
+      decoded++
+      open++
+      return {
+        close() {
+          open--
+        }
+      }
+    }
+  })
+  try {
+    await exportBookletImages(photoSheets, photos, DEFAULT_SHEET_SETTINGS, 'png', () => {})
+    assert.equal(decoded, photos.length)
+    assert.equal(open, 0)
+  } finally {
+    if (oldBitmap) Object.defineProperty(globalThis, 'createImageBitmap', oldBitmap)
+    else Reflect.deleteProperty(globalThis, 'createImageBitmap')
+  }
 
   failEncode = true
   await assert.rejects(

@@ -12,12 +12,6 @@ html[dir='rtl'] .text-right {
   text-align: end;
 }
 
-html[dir='rtl'] .dashboard-recent-row,
-html[dir='rtl'] .dashboard-production-choice,
-html[dir='rtl'] .dashboard-action-copy {
-  text-align: start;
-}
-
 /* Numbers, paths and colour codes should not reverse in Arabic controls. */
 input[type='number'],
 input[type='email'],

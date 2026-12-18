@@ -1,4 +1,35 @@
 export const stickerSheetMessages: Record<string, { fr: string; ar: string }> = {
+  'Needs review': { fr: 'À vérifier', ar: 'يحتاج إلى مراجعة' },
+  'Review cut': { fr: 'Vérifier la découpe', ar: 'مراجعة القص' },
+  'Use this cut': { fr: 'Utiliser cette découpe', ar: 'استخدام هذا المسار' },
+  'Split into {count} stickers': {
+    fr: 'Séparer en {count} autocollants',
+    ar: 'فصل الصورة إلى {count} ملصقات'
+  },
+  'Split into circles': { fr: 'Séparer en cercles', ar: 'فصل الملصقات إلى دوائر' },
+  'Circle fitted automatically': {
+    fr: 'Cercle ajusté automatiquement',
+    ar: 'تمت ملاءمة الدائرة تلقائيًا'
+  },
+  'Separate foreground regions found.': {
+    fr: 'Plusieurs zones distinctes ont été détectées.',
+    ar: 'تم اكتشاف عدة مناطق منفصلة.'
+  },
+  'The cut offset joins separate regions.': {
+    fr: 'Le décalage de découpe relie des zones distinctes.',
+    ar: 'تؤدي إزاحة القص إلى دمج مناطق منفصلة.'
+  },
+  'The cut shape crosses the artwork.': {
+    fr: 'La forme de découpe traverse le visuel.',
+    ar: 'يتقاطع شكل القص مع التصميم.'
+  },
+  'Cut shape': { fr: 'Forme de découpe', ar: 'شكل القص' },
+  'Auto contour': { fr: 'Contour automatique', ar: 'محيط تلقائي' },
+  Oval: { fr: 'Ovale', ar: 'بيضاوي' },
+  'Cut size': { fr: 'Dimensions de découpe', ar: 'مقاس القص' },
+  'Keep pixels': { fr: 'Conserver des pixels', ar: 'إبقاء البكسلات' },
+  'Remove pixels': { fr: 'Effacer des pixels', ar: 'إزالة البكسلات' },
+  'Undo mask edit': { fr: 'Annuler la retouche du masque', ar: 'التراجع عن تعديل القناع' },
   'Separate sticker sheets before adding white contours.': {
     fr: 'Séparez les planches en autocollants avant d’ajouter des contours blancs.',
     ar: 'افصل أوراق الملصقات إلى ملصقات قبل إضافة الإطارات البيضاء.'

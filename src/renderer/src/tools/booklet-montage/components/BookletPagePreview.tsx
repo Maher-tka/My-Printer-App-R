@@ -1,3 +1,4 @@
+import { getAvailableThumbnail } from '../lib/thumbnailCache'
 import { useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useLanguage } from '@/i18n/useLanguage'
@@ -17,11 +18,11 @@ export function BookletPagePreview({
   scaleMode: BookletScaleMode
 }): JSX.Element {
   const { t } = useLanguage()
-  const [url, setUrl] = useState(page.thumbnailUrl)
+  const [url, setUrl] = useState(getAvailableThumbnail(page.thumbnailUrl))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    setUrl(page.thumbnailUrl)
+    setUrl(getAvailableThumbnail(page.thumbnailUrl))
     setError(null)
     if (page.sourceType === 'blank' || !source) {
       setLoading(false)

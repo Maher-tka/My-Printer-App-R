@@ -1,70 +1,18 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowUpRight, CalendarDays, ChevronDown, Layers3 } from 'lucide-react'
 import { useLanguage } from '@/i18n/useLanguage'
-import { ArrowUpRight, CalendarClock, CheckCheck, Layers3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getDeadlineState, statusLabel } from '@/jobs/jobWorkflow'
-import type { PrinterJob, PrinterJobStatus } from '@/jobs/jobTypes'
+import { NextActions } from '@/assistant/NextActions'
+import { prioritizeJobs } from '@/assistant/jobPriorities'
+import { JOB_STATUS_OPTIONS, localDateKey } from '@/jobs/jobWorkflow'
+import type { PrinterJob } from '@/jobs/jobTypes'
 
-const stages: PrinterJobStatus[] = [
-  'draft',
-  'waiting-customer-approval',
-  'ready-to-print',
-  'printing',
-  'printed'
-]
-
-export function ProductionSummaries({
-  jobs,
-  today,
-  onOpenJobs
-}: {
-  jobs: PrinterJob[]
-  today: string
-  onOpenJobs: () => void
-}): JSX.Element {
-  const { t } = useLanguage()
-
-  const due = jobs.filter((job) => getDeadlineState(job, today) === 'today').length
-  const overdue = jobs.filter((job) => getDeadlineState(job, today) === 'overdue').length
-  const ready = jobs.filter((job) => job.status === 'ready-to-print').length
-  return (
-    <div className="dashboard-summaries">
-      <button
-        type="button"
-        onClick={onOpenJobs}
-        className="dashboard-surface dashboard-summary"
-        aria-label={`${due} jobs due today; ${overdue} overdue. Open Shop Jobs`}
-      >
-        <span className="dashboard-summary-label">
-          {t('Due today')} <CalendarClock aria-hidden="true" />
-        </span>
-        <span className="dashboard-summary-value">{due}</span>
-        <span
-          className={overdue ? 'dashboard-summary-note text-destructive' : 'dashboard-summary-note'}
-        >
-          {overdue
-            ? `${overdue} overdue · follow up`
-            : due
-              ? t('Keep deliveries on track')
-              : t('No deadlines today')}
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={onOpenJobs}
-        className="dashboard-surface dashboard-summary"
-        aria-label={`${ready} jobs ready to print. Open Shop Jobs`}
-      >
-        <span className="dashboard-summary-label">
-          {t('Ready to print')} <CheckCheck aria-hidden="true" />
-        </span>
-        <span className="dashboard-summary-value">{ready}</span>
-        <span className="dashboard-summary-note">
-          {ready ? t('Review files before printing') : t('Your next run starts here')}
-        </span>
-      </button>
-    </div>
-  )
-}
+const filters = [
+  { id: 'active', label: 'Active jobs' },
+  { id: 'today', label: 'Due today' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'ready', label: 'Ready to print' }
+] as const
 
 export function ActiveProduction({
   jobs,
@@ -75,99 +23,127 @@ export function ActiveProduction({
   onOpenJobs: () => void
   onOpenJob: (id: string) => void
 }): JSX.Element {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const [today, setToday] = useState(() => localDateKey(new Date()))
+  const [filter, setFilter] = useState<(typeof filters)[number]['id']>('active')
+  useEffect(() => {
+    const update = (): void => setToday(localDateKey(new Date()))
+    const timer = window.setInterval(update, 30_000)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', update)
+    }
+  }, [])
+  const queues = useMemo(() => {
+    const active = prioritizeJobs(jobs, today)
+    return {
+      active,
+      today: active.filter((item) => item.urgency === 'today'),
+      overdue: active.filter((item) => item.urgency === 'overdue'),
+      ready: active.filter((item) => item.job.status === 'ready-to-print')
+    }
+  }, [jobs, today])
+  const stages = JOB_STATUS_OPTIONS.map(({ label, value }) => ({
+    label,
+    count: queues.active.filter(({ job }) => job.status === value).length
+  })).filter((stage) => stage.count)
+  const inPrint = queues.active.find(({ job }) => job.status === 'printing')?.job
+  const selected = queues[filter].length ? filter : 'active'
 
-  const active = jobs.filter((job) => job.status !== 'delivered' && job.status !== 'canceled')
-  const distribution = stages
-    .map((status) => ({ status, count: active.filter((job) => job.status === status).length }))
-    .filter(({ count }) => count > 0)
-  const inPrint = active.find((job) => job.status === 'printing')
   return (
     <section
-      aria-labelledby="active-production-title"
-      className="dashboard-surface dashboard-active"
+      className="dashboard-panel dashboard-production ui-glass-surface"
+      aria-labelledby="queue-title"
     >
-      <div className="dashboard-card-heading">
-        <h2 id="active-production-title">{t('Active production')}</h2>
-        <button
-          type="button"
-          onClick={onOpenJobs}
-          className="dashboard-round-link"
-          aria-label={t('Open production jobs')}
-        >
-          <ArrowUpRight aria-hidden="true" />
-        </button>
+      <div className="dashboard-heading">
+        <h2 id="queue-title">{t('Production queue')}</h2>
+        <time dateTime={today} className="flex items-center gap-2 text-xs text-muted-foreground">
+          <CalendarDays className="size-4" aria-hidden="true" />
+          {new Intl.DateTimeFormat(language, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short'
+          }).format(new Date(today + 'T12:00:00'))}
+        </time>
       </div>
-      {active.length ? (
-        <>
-          <div className="dashboard-active-total">
-            <span>{active.length}</span>
-            <p>
-              active {active.length === 1 ? 'job' : 'jobs'}
-              <small>{t('From preparation to collection')}</small>
-            </p>
-          </div>
-          {distribution.length > 1 && (
-            <div
-              className="dashboard-stage-bar"
-              role="img"
-              aria-label={distribution
-                .map(({ status, count }) => `${statusLabel(status)}: ${count}`)
-                .join(', ')}
-            >
-              {distribution.map(({ status, count }, index) => (
-                <span
-                  key={status}
-                  style={{
-                    width: `${(count / active.length) * 100}%`,
-                    opacity: 0.35 + index * 0.14
-                  }}
-                />
-              ))}
-            </div>
-          )}
-          <div className="dashboard-stage-labels">
-            {distribution.map(({ status, count }) => (
-              <span key={status}>
-                <i aria-hidden="true" />
-                {t(statusLabel(status))}
-                <b>{count}</b>
-              </span>
-            ))}
-          </div>
-          {inPrint ? (
+      {queues.active.length > 0 && (
+        <div className="dashboard-filters" role="group" aria-label={t('Filter jobs')}>
+          {filters.map(({ id, label }) => (
             <button
               type="button"
-              onClick={() => onOpenJob(inPrint.id)}
-              className="dashboard-running-job"
+              key={id}
+              aria-pressed={selected === id}
+              disabled={!queues[id].length}
+              aria-controls="production-jobs"
+              onClick={() => setFilter(id)}
             >
-              <span className="dashboard-running-dot" aria-hidden="true" />
-              <span>
-                <strong>{inPrint.jobTitle}</strong>
-                <small>{t('Printing · inspect the first finished sheet')}</small>
-              </span>
-              <ArrowUpRight aria-hidden="true" />
+              <strong
+                className={id === 'overdue' && queues.overdue.length ? 'text-destructive' : ''}
+              >
+                {queues[id].length}
+              </strong>
+              {t(label)}
             </button>
-          ) : (
-            <p className="dashboard-card-description">
-              {distribution.some(({ status }) => status === 'waiting-customer-approval')
-                ? t('Customer approval comes before the next print run.')
-                : t('Open a job to review its artwork, deadline, and next step.')}
-            </p>
-          )}
-        </>
-      ) : (
-        <div className="dashboard-active-empty">
-          <span className="dashboard-empty-mark">
-            <Layers3 aria-hidden="true" />
-          </span>
-          <h3>{t('No active jobs')}</h3>
-          <p>{t('Track customer orders and see their real production stage here.')}</p>
-          <Button type="button" variant="ghost" onClick={onOpenJobs}>
-            {t('Open Shop Jobs')} <ArrowUpRight aria-hidden="true" />
-          </Button>
+          ))}
         </div>
       )}
+      <div id="production-jobs">
+        {queues.active.length ? (
+          <>
+            <NextActions priorities={queues[selected]} onOpenJob={onOpenJob} />
+            <div className="dashboard-heading mt-2">
+              <details className="dashboard-stages">
+                <summary>
+                  {t('Production status')} <ChevronDown className="size-4" aria-hidden="true" />
+                </summary>
+                <div className="dashboard-stage-bar" aria-hidden="true">
+                  {stages.map(({ label, count }, index) => (
+                    <span key={label} style={{ flex: count, opacity: 1 - index * 0.15 }} />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {stages.map(({ label, count }, index) => (
+                    <span key={label} className="flex items-center gap-1.5 text-xs">
+                      <i
+                        aria-hidden="true"
+                        className="size-2 rounded-full bg-primary"
+                        style={{ opacity: 1 - index * 0.15 }}
+                      />
+                      {t(label)} <b>{count}</b>
+                    </span>
+                  ))}
+                </div>
+                {inPrint && (
+                  <Button
+                    className="mt-2 w-full justify-start"
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onOpenJob(inPrint.id)}
+                  >
+                    {t('Printing')} · <bdi className="truncate">{inPrint.jobTitle}</bdi>
+                    <ArrowUpRight aria-hidden="true" />
+                  </Button>
+                )}
+              </details>
+              <Button type="button" size="sm" variant="ghost" onClick={onOpenJobs}>
+                {t('All jobs')}
+                <ArrowUpRight aria-hidden="true" />
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="dashboard-empty">
+            <Layers3 aria-hidden="true" />
+            <h3>{t('No active jobs')}</h3>
+            <p>{t('Track customer orders and see their real production stage here.')}</p>
+            <Button type="button" variant="outline" size="sm" onClick={onOpenJobs}>
+              {t('Open Shop Jobs')} <ArrowUpRight aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

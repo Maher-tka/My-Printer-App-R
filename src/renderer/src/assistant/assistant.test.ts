@@ -14,6 +14,10 @@ for (const [query, expected] of [
   ['étiquettes autocollantes', 'cutter-montage'],
   ['ملصقات', 'cutter-montage'],
   ['ترقيم تذاكر', 'sequential-number'],
+  ['mixed artwork on sheets', 'montage'],
+  ['imprimer sur rouleau', 'roller-montage'],
+  ['merge pdf', 'pdf-tools'],
+  ['تقسيم ملفات PDF', 'pdf-tools'],
   ['customer deposit', 'jobs'],
   ['reprint previous output', 'exports']
 ]) {

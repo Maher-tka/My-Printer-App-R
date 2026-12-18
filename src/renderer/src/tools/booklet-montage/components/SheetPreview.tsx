@@ -18,6 +18,7 @@ import type {
 import { getBookletSlotRects, getPrintSizeMm } from '../lib/printSizes'
 import { getSheetCreepMm, getSlotCreepTranslationMm } from '../lib/creepCompensation'
 import { SHEET_BOARD_CARD, getBoardCanvasSize, getSideKey } from '../lib/sheetLayoutState'
+import { usePageThumbnail } from '../hooks/usePageThumbnail'
 import { ColorPickerPopover } from './ColorPickerPopover'
 import { DraggableSheetCard } from './DraggableSheetCard'
 import { EmptySheetCard } from './EmptySheetCard'
@@ -507,6 +508,7 @@ function PreviewSlot({
   const { t } = useLanguage()
 
   const page = slot.page
+  const { ref, url } = usePageThumbnail(page, source)
   const [inspectionOpen, setInspectionOpen] = useState(false)
   const style = {
     left: `${(rect.x / paperSize.widthMm) * 100}%`,
@@ -523,6 +525,7 @@ function PreviewSlot({
     <>
       <div
         data-no-drag="true"
+        ref={ref}
         className="group/page absolute flex cursor-zoom-in items-center justify-center overflow-hidden border border-dashed border-slate-300 bg-slate-50 outline-none transition hover:ring-2 hover:ring-inset hover:ring-primary/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         style={style}
         role="button"
@@ -544,7 +547,7 @@ function PreviewSlot({
           className="absolute inset-0 flex items-center justify-center"
           style={{ transform: `translateX(${artworkTranslationPercent}%)` }}
         >
-          <BookletPageArtwork page={page} />
+          <BookletPageArtwork page={page} previewUrl={url} />
         </div>
         {showCreepOverlay ? (
           <div className="pointer-events-none absolute inset-0 z-10 border border-rose-500/90">

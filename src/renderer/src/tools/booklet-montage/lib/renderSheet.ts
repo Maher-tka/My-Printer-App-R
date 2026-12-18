@@ -28,12 +28,9 @@ import {
   rectMmToPoints
 } from './cropMarks'
 import { getSlotCreepTranslationMm } from './creepCompensation'
-import {
-  assertCanvasWithinLimit,
-  assertNotCanceled,
-  createCanceledError,
-  resetCanvas
-} from './memoryCleanup'
+import { assertCanvasWithinLimit, assertNotCanceled, resetCanvas } from './memoryCleanup'
+import { renderPdfPageIntoCanvas } from './renderPdfPageIntoCanvas'
+import { SharedPreviewDocumentCache } from './sharedPreviewDocumentCache'
 import type { SheetLayoutMm } from './printSizes'
 import { mmToPixels, mmToPixelsExact, mmToPoints } from './units'
 import { getSolidFillHex, hexToRgb } from './colorUtils'
@@ -42,29 +39,18 @@ export { preparePdfRenderAssets } from './pdfExportAssets'
 
 export interface CanvasRenderAssets {
   sourceMap: Map<string, BookletSource>
-  pdfCache: Map<string, PDFDocumentProxy>
-  imageCache: Map<string, ImageBitmap>
+  pdfCache: SharedPreviewDocumentCache<PDFDocumentProxy>
 }
 
 export function createCanvasRenderAssets(sources: BookletSource[]): CanvasRenderAssets {
   return {
     sourceMap: new Map(sources.map((source) => [source.id, source])),
-    pdfCache: new Map(),
-    imageCache: new Map()
+    pdfCache: new SharedPreviewDocumentCache()
   }
 }
 
 export async function releaseCanvasRenderAssets(assets: CanvasRenderAssets): Promise<void> {
-  for (const pdf of assets.pdfCache.values()) {
-    await pdf.destroy()
-  }
-
-  for (const image of assets.imageCache.values()) {
-    image.close()
-  }
-
-  assets.pdfCache.clear()
-  assets.imageCache.clear()
+  await assets.pdfCache.clear()
 }
 
 export async function renderPdfSheetSide(
@@ -303,9 +289,13 @@ async function drawCanvasSlot(
 
   try {
     if (page.kind === 'image' && page.sourceId) {
-      const bitmap = await getImageBitmap(page.sourceId, assets, signal)
-
-      if (bitmap) {
+      const source = assets.sourceMap.get(page.sourceId)
+      if (!source) throw new Error(`Missing artwork for ${page.displayName}.`)
+      const bitmap = await createImageBitmap(
+        new Blob([bytesToArrayBuffer(source.bytes)], { type: source.mimeType })
+      )
+      try {
+        assertNotCanceled(signal)
         context.drawImage(
           bitmap,
           compensatedPlacement.x,
@@ -313,6 +303,9 @@ async function drawCanvasSlot(
           compensatedPlacement.width,
           compensatedPlacement.height
         )
+      } finally {
+        // Drawing copies the pixels. Keeping every decoded photo can exhaust graphics memory.
+        bitmap.close()
       }
     }
 
@@ -343,79 +336,31 @@ async function drawPdfPageToCanvas(
     return
   }
 
-  let pdf = assets.pdfCache.get(source.id)
-
-  if (!pdf) {
-    const { loadPdfDocument } = await import('./pdfWorker')
-    pdf = await loadPdfDocument(source.bytes, signal)
-    assets.pdfCache.set(source.id, pdf)
-  }
-
-  const pdfPage = await pdf.getPage(page.sourcePageIndex + 1)
-  const baseViewport = pdfPage.getViewport({ scale: 1 })
-  const renderScale = Math.max(
-    placement.width / baseViewport.width,
-    placement.height / baseViewport.height,
-    1
-  )
-  const viewport = pdfPage.getViewport({ scale: renderScale })
-  const tempCanvas = document.createElement('canvas')
-  let renderTask: ReturnType<typeof pdfPage.render> | undefined
-  const abort = () => renderTask?.cancel()
-  try {
-    const tempContext = tempCanvas.getContext('2d')
-    if (!tempContext) {
-      throw new Error('Could not create a canvas context for PDF page image export.')
+  const pageNumber = page.sourcePageIndex + 1
+  await assets.pdfCache.withDocument(
+    source.id,
+    async () => {
+      const { loadPdfDocument } = await import('./pdfWorker')
+      return loadPdfDocument(source.bytes, signal)
+    },
+    async (pdf) => {
+      assertNotCanceled(signal)
+      const pdfPage = await pdf.getPage(pageNumber)
+      const tempCanvas = document.createElement('canvas')
+      try {
+        const width = Math.max(Math.round(placement.width), 1)
+        const height = Math.max(Math.round(placement.height), 1)
+        assertCanvasWithinLimit(width, height, 'rendering PDF pages for image export')
+        tempCanvas.width = width
+        tempCanvas.height = height
+        await renderPdfPageIntoCanvas(pdfPage, tempCanvas, { x: 0, y: 0, width, height }, signal)
+        context.drawImage(tempCanvas, placement.x, placement.y, placement.width, placement.height)
+      } finally {
+        pdfPage.cleanup()
+        resetCanvas(tempCanvas)
+      }
     }
-    assertNotCanceled(signal)
-    const width = Math.max(Math.round(viewport.width), 1)
-    const height = Math.max(Math.round(viewport.height), 1)
-    assertCanvasWithinLimit(width, height, 'rendering PDF pages for image export')
-    tempCanvas.width = width
-    tempCanvas.height = height
-    renderTask = pdfPage.render({ canvas: tempCanvas, canvasContext: tempContext, viewport })
-    signal?.addEventListener('abort', abort, { once: true })
-    await renderTask.promise
-    assertNotCanceled(signal)
-    context.drawImage(tempCanvas, placement.x, placement.y, placement.width, placement.height)
-  } catch (error) {
-    if (signal?.aborted) {
-      throw createCanceledError('Export canceled.')
-    }
-
-    throw error
-  } finally {
-    signal?.removeEventListener('abort', abort)
-    pdfPage.cleanup()
-    resetCanvas(tempCanvas)
-  }
-}
-
-async function getImageBitmap(
-  sourceId: string,
-  assets: CanvasRenderAssets,
-  signal?: AbortSignal
-): Promise<ImageBitmap | undefined> {
-  assertNotCanceled(signal)
-
-  const cached = assets.imageCache.get(sourceId)
-
-  if (cached) {
-    return cached
-  }
-
-  const source = assets.sourceMap.get(sourceId)
-
-  if (!source) {
-    return undefined
-  }
-
-  const bitmap = await createImageBitmap(
-    new Blob([bytesToArrayBuffer(source.bytes)], { type: source.mimeType })
   )
-  assets.imageCache.set(sourceId, bitmap)
-
-  return bitmap
 }
 
 async function getEmbeddedImage(

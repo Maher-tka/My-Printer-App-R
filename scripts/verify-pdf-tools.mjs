@@ -25,7 +25,7 @@ if (!process.versions.electron) {
   })
   await writeFile(
     join(root, 'tmp/pdf-native-proof-preload.cjs'),
-    `const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('pdfBridgeProof',{memory:()=>ipcRenderer.invoke('pdf:machine-memory'),select:kind=>ipcRenderer.invoke('pdf:select-files',kind),read:id=>ipcRenderer.invoke('pdf:read-selected-file',id)});`
+    `const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('pdfBridgeProof',{memory:()=>ipcRenderer.invoke('pdf:machine-memory'),select:kind=>ipcRenderer.invoke('pdf:select-files',kind),read:(id,chunked)=>ipcRenderer.invoke('pdf:read-selected-file',id,chunked),archive:r=>ipcRenderer.invoke('pdf:archive',r)});`
   )
   const { PDFDocument, rgb, degrees } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
@@ -81,6 +81,20 @@ if (!process.versions.electron) {
   for (let i = 0; i < 305; i++) manyPages.addPage([12, 12]).drawText('x', { x: 1, y: 1, size: 5 })
   await writeFile(join(output, 'many-pages.pdf'), await manyPages.save())
   if (process.argv.includes('--large')) {
+    // A small source sharing one photo produces much larger one-page outputs.
+    const book = await PDFDocument.create()
+    const image = await book.embedJpg(
+      await sharp(scanImage)
+        .extract({ left: 0, top: 0, width: 256, height: 256 })
+        .jpeg({ quality: 90 })
+        .toBuffer()
+    )
+    for (let index = 0; index < 1100; index++) {
+      const page = book.addPage([256, 256])
+      page.drawImage(image, { x: 0, y: 0, width: 256, height: 256 })
+      page.drawText(String(index + 1))
+    }
+    await writeFile(join(output, 'long-book.pdf'), await book.save())
     const large = await PDFDocument.create()
     for (let i = 0; i < 34; i++) {
       const image = await large.embedJpg(scanImage)
@@ -104,11 +118,12 @@ import * as conversions from '/src/renderer/src/tools/pdf-tools/conversions';
 import * as operations from '/src/renderer/src/tools/pdf-tools/pdfOperations';
 import * as model from '/src/renderer/src/tools/pdf-tools/model';
 import * as memory from '/src/renderer/src/tools/pdf-tools/memoryPolicy';
+import {readSelectedBytes} from '/src/renderer/src/tools/pdf-tools/nativePdfBridge';
 import {setLanguage} from '/src/renderer/src/i18n/language';import {setThemePreference} from '/src/renderer/src/appearance/theme';import {setPerformancePreset} from '/src/renderer/src/performance/performanceSettings';
 import '/src/renderer/src/styles.css';
 const noop=()=>{};setLanguage('en');setThemePreference('light');setPerformancePreset('low-end');
 window.printerApp={pdf:{machineMemory:async()=>({totalBytes:8*2**30,availableBytes:4*2**30,heapLimitBytes:4*2**30}),officeCapabilities:async()=>({word:false,powerpoint:false,excel:false,libreOffice:false})},saveFile:async r=>{await fetch('/proof/ui-'+r.suggestedName,{method:'POST',body:r.bytes});return {ok:true}},printPdf:async()=>{throw Error('Hardware printing is forbidden in this proof')}};
-window.pdfProof={...conversions,...operations,...model,...memory,setLanguage,setThemePreference,setPerformancePreset};
+window.pdfProof={...conversions,...operations,...model,...memory,readSelectedBytes,setLanguage,setThemePreference,setPerformancePreset};
 createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-tools" pageMeta={{title:'PDF Tools',subtitle:''}} onNavigate={noop} onSignOut={noop} onOpenProject={noop} onOpenImageFile={noop} onOpenJob={noop}><PdfToolsPage onNavigate={noop}/></AppLayout>);
 `
   )
@@ -150,7 +165,7 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
       host: '127.0.0.1',
       port,
       strictPort: true,
-      watch: { ignored: ['**/output/**', '**/out/**', '**/storybook-static/**'] }
+      watch: null
     }
   })
   await server.listen()
@@ -256,7 +271,8 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
   app.disableHardwareAcceleration()
   app.setPath('userData', join(app.getPath('temp'), 'my-printer-pdf-proof'))
   app.whenReady().then(async () => {
-    createRequire(import.meta.url)(join(root, 'tmp/pdf-native-proof.cjs')).registerPdfFileHandlers()
+    const native = createRequire(import.meta.url)(join(root, 'tmp/pdf-native-proof.cjs'))
+    native.registerPdfFileHandlers()
     const win = new BrowserWindow({
       show: false,
       width: 1366,
@@ -321,6 +337,18 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
         assert.ok(bridge.ram > 0 && bridge.readBytes > 0)
         assert.equal(bridge.files, 2)
         assert.equal(bridge.replayAllowed, false)
+        await js(`(async()=>{
+          const file=(await pdfBridgeProof.select('merge')).files[1]
+          let blocks = 0
+          const bytes=await pdfProof.readSelectedBytes(file, async (id,chunked)=>{
+            const result=await pdfBridgeProof.read(id,chunked)
+            if (result.bytes.length>4*2**20 || (await pdfBridgeProof.read(id,true)).ok) throw Error('Unbounded or reusable PDF file token')
+            blocks++
+            return result
+          },new AbortController().signal)
+          const expected=new Uint8Array(await(await fetch('/proof/scan.pdf')).arrayBuffer())
+          if (blocks<2 || bytes.length!==expected.length || !bytes.every((byte,i)=>byte===expected[i])) throw Error('Chunked read changed file contents')
+        })()`)
         assert.ok(nativePickerOptions.properties.includes('multiSelections'))
         console.log(
           'Fresh native PDF IPC memory, multi-selection, file reading and one-use handles passed.'
@@ -424,6 +452,14 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
       await js(`document.querySelectorAll('.pdf-tool-card')[9].click()`)
       await importPdf()
       await waitFor(`document.querySelector('canvas')?.width>0`)
+      for (const label of ['Next page', 'Previous page']) {
+        await js(
+          `window.previousUrl=document.querySelector('img[alt="PDF page preview"]').src; document.querySelector('button[aria-label="${label}"]').click()`
+        )
+        await waitFor(
+          `document.querySelector('img[alt="PDF page preview"]')?.naturalWidth>0 && document.querySelector('img[alt="PDF page preview"]').src!==window.previousUrl`
+        )
+      }
       await click('Add text')
       await inputValue(
         '.pdf-tools label input:not([type=number]):not([type=color])',
@@ -510,9 +546,20 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
     })()`)
       if (process.argv.includes('--large')) {
         console.log('Checking a PDF above 150 MB under the 8 GB memory policy…')
+        const rendererKB = () =>
+          app.getAppMetrics().find((item) => item.pid === win.webContents.getOSProcessId())?.memory
+            .workingSetSize ?? 0
+        const before = rendererKB()
+        let peak = before
+        const monitor = setInterval(() => {
+          peak = Math.max(peak, rendererKB())
+        }, 30)
         const largeResult = await js(
           `(async()=>{const p=pdfProof,bytes=new Uint8Array(await(await fetch('/proof/large-scan.pdf')).arrayBuffer());p.validatePdfFiles(p.PDF_TOOLS.find(t=>t.id==='compress'),[{name:'large.pdf',size:bytes.length}]);let ticks=0;const timer=setInterval(()=>ticks++,20),start=performance.now();try{const result=await p.runPdfTool('compress',[{id:'large',name:'large.pdf',bytes}],{...p.DEFAULT_PDF_OPTIONS,compression:'balanced'},()=>{});await fetch('/proof/large-compressed.pdf',{method:'POST',body:result.bytes});return {inputBytes:bytes.length,outputBytes:result.bytes.length,ramGB:p.getPdfMemoryPolicy().ramGB,limit:p.getPdfMemoryPolicy().maxInputBytes,ticks,elapsedMs:performance.now()-start}}finally{clearInterval(timer)}})()`
         )
+        clearInterval(monitor)
+        largeResult.beforeMB = Math.round(before / 1024)
+        largeResult.peakMB = Math.round(peak / 1024)
         assert.ok(largeResult.inputBytes > 150 * 1024 * 1024)
         assert.ok(largeResult.outputBytes < largeResult.inputBytes * 0.6)
         assert.ok(largeResult.ticks > 10)
@@ -521,6 +568,63 @@ createRoot(document.getElementById('root')).render(<AppLayout activeRoute="pdf-t
           JSON.stringify(largeResult, null, 2)
         )
         console.log('Large-file memory proof passed:', largeResult)
+        const { unzipSync } = await import('fflate')
+        const { PDFDocument } = await import('pdf-lib')
+        assert.equal(
+          (
+            await PDFDocument.load(await readFile(join(output, 'large-compressed.pdf')))
+          ).getPageCount(),
+          34
+        )
+        await js(`(async()=>{
+          const p=pdfProof
+          const bytes=new Uint8Array(await(await fetch('/proof/long-book.pdf')).arrayBuffer())
+          const abort=new AbortController()
+          let discarded=false
+          window.printerApp.pdf.archive=async r=>{
+            const result=await pdfBridgeProof.archive(r)
+            if (r.action==='append') abort.abort()
+            if (r.action==='discard') discarded=true
+            return result
+          }
+          try{
+            await p.runPdfTool('split',[{id:'long',name:'book.pdf',bytes}],{...p.DEFAULT_PDF_OPTIONS,splitMode:'every'},()=>{},abort.signal)
+            throw Error('Canceled split succeeded')
+          }catch(error){
+            if(error.name!=='AbortError' || !discarded) throw error
+          }
+        })()`)
+        for (const tool of ['split', 'pdf-jpg']) {
+          const result = await js(`(async()=>{
+            const p=pdfProof
+            p.setPdfMachineMemory({totalBytes:4*2**30,availableBytes:96*2**20})
+            window.printerApp.pdf.archive=pdfBridgeProof.archive
+            const bytes=new Uint8Array(await(await fetch('/proof/long-book.pdf')).arrayBuffer())
+            let completed=0
+            const output=await p.runPdfTool('${tool}',[{id:'long',name:'book.pdf',bytes}],{...p.DEFAULT_PDF_OPTIONS,splitMode:'every',dpi:72},current=>completed=current)
+            return {id:output.archiveId,size:output.size,limit:p.getPdfMemoryPolicy().maxOutputBytes,completed}
+          })()`)
+          assert.equal(result.completed, 1100)
+          assert.ok(result.size > result.limit)
+          const path = native.readyPdfArchive(win.webContents.id, result.id)
+          const archive = await readFile(path)
+          assert.equal(archive.length, result.size)
+          const files = unzipSync(archive)
+          assert.equal(Object.keys(files).length, 1100)
+          if (tool === 'split') {
+            assert.equal((await PDFDocument.load(files['book-1100.pdf'])).getPageCount(), 1)
+          } else assert.equal(files['book-1100.jpg'][0], 255)
+          await js(`pdfBridgeProof.archive({action:'discard',id:${JSON.stringify(result.id)}})`)
+          await assert.rejects(readFile(path), { code: 'ENOENT' })
+          console.log(
+            tool,
+            'streamed ZIP verified and discarded:',
+            result.size,
+            'bytes under a',
+            result.limit,
+            'byte memory policy'
+          )
+        }
       }
       await writeFile(
         join(output, 'proof-report.json'),
