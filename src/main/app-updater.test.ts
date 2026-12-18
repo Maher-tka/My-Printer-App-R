@@ -17,7 +17,8 @@ function createHarness({ packaged = true, portable = false, currentVersion = '0.
   const intervals: { callback: () => void; delay: number }[] = []
   const sentStates: AppUpdateSnapshot[] = []
   const errors: unknown[] = []
-  const opened: string[] = []
+  const actions: string[] = []
+  const flags = { dirty: false, fail: false }
   const notifications: EventEmitter[] = []
   const read = {
     calls: 0,
@@ -36,10 +37,17 @@ function createHarness({ packaged = true, portable = false, currentVersion = '0.
       switch (name) {
         case 'electron':
           return {
-            app: { isPackaged: packaged, getVersion: () => currentVersion },
+            app: {
+              isPackaged: packaged,
+              getPath: () => '/data',
+              getVersion: () => currentVersion,
+              quit: () => actions.push('quit')
+            },
             BrowserWindow: {
               getAllWindows: () => [
                 {
+                  show: () => {},
+                  focus: () => {},
                   isDestroyed: () => false,
                   webContents: {
                     send: (_channel: string, state: AppUpdateSnapshot) => sentStates.push(state)
@@ -50,7 +58,6 @@ function createHarness({ packaged = true, portable = false, currentVersion = '0.
             ipcMain: {
               handle: (channel: string, handler: () => unknown) => ipc.set(channel, handler)
             },
-            shell: { openExternal: async (url: string) => void opened.push(url) },
             Notification: class extends EventEmitter {
               static isSupported() {
                 return true
@@ -61,6 +68,24 @@ function createHarness({ packaged = true, portable = false, currentVersion = '0.
               close() {
                 this.emit('close')
               }
+            }
+          }
+        case './project-persistence.js':
+          return { hasUnsavedProject: () => flags.dirty }
+        case './update-download.js':
+          return {
+            downloadRelease: async (version: string, progress: (n: number) => void) => {
+              actions.push('download ' + version)
+              progress(57)
+              if (flags.fail) throw Error('network')
+              return { path: 'example', hash: 'mock' }
+            },
+            verifyDownload: async () => {
+              actions.push('verify')
+              if (flags.fail) throw Error('modified')
+            },
+            launchInstaller: async () => {
+              actions.push('launch')
             }
           }
         case './online-account.js':
@@ -81,12 +106,13 @@ function createHarness({ packaged = true, portable = false, currentVersion = '0.
     register: module.exports.registerAppUpdaterHandlers,
     state: () => ipc.get('updates:get-state')!() as AppUpdateSnapshot,
     check: () => ipc.get('updates:check')!() as Promise<AppUpdateActionResult>,
-    open: () => ipc.get('updates:open-release')!() as Promise<AppUpdateActionResult>,
+    open: () => ipc.get('updates:install')!() as Promise<AppUpdateActionResult>,
     read,
     intervals,
     sentStates,
     notifications,
-    opened,
+    actions,
+    flags,
     errors
   }
 }
@@ -101,11 +127,7 @@ installed.register(false)
 assert.equal(installed.read.calls, 1)
 assert.equal((await installed.check()).state.availableVersion, '0.3.10')
 assert.equal(installed.notifications.length, 1)
-assert.equal(installed.opened.length, 0, 'A background check does not open a browser')
-const releaseUrl = 'https://github.com/Maher-tka/My-Printer-App-R/releases/tag/v0.3.10'
-assert.equal((await installed.open()).ok, true)
-installed.notifications[0].emit('click')
-assert.deepEqual(installed.opened, [releaseUrl, releaseUrl])
+assert.deepEqual(installed.actions, [], 'No automatic restart during work')
 installed.intervals[0].callback()
 await installed.check()
 assert.equal(installed.read.calls, 2)
@@ -132,6 +154,28 @@ assert.equal((await installed.check()).ok, true)
 assert.equal(installed.state().status, 'up-to-date', 'A release older than the app is not offered')
 assert.equal((await installed.open()).ok, false)
 
+const update = createHarness()
+update.register(false)
+await update.check()
+update.flags.fail = true
+assert.equal((await update.open()).ok, false)
+assert.equal(update.state().status, 'error')
+update.flags.fail = false
+update.notifications[0].emit('click')
+assert.equal(update.state().progress, 57)
+assert.equal((await update.open()).ok, false, 'Ignore duplicate requests while downloading')
+assert.equal(update.state().status, 'ready')
+update.flags.dirty = true
+assert.equal((await update.open()).ok, false)
+assert.equal(update.state().status, 'ready')
+update.flags.dirty = false
+update.flags.fail = true
+assert.equal((await update.open()).ok, false)
+assert.ok(!update.actions.includes('launch'))
+update.flags.fail = false
+await update.open()
+assert.equal((await update.open()).ok, true)
+assert.deepEqual(update.actions.slice(-3), ['verify', 'launch', 'quit'])
 const invalid = createHarness()
 invalid.read.latest = async () => ({ version: '0.3.10/../../other', published_at: '2026-11-10' })
 invalid.register(false)
@@ -157,5 +201,5 @@ for (const [options, preview] of [
 }
 
 console.log(
-  'App-R startup, periodic and manual update checks, private release links, and offline recovery passed.'
+  'App-R startup, periodic and manual update checks, verified updates, restart protection, and offline recovery passed.'
 )

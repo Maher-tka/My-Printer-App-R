@@ -12,7 +12,7 @@ export function useAppUpdates(): {
   state: AppUpdateSnapshot
   isChecking: boolean
   checkForUpdates: () => Promise<AppUpdateActionResult>
-  openRelease: () => Promise<AppUpdateActionResult>
+  installUpdate: () => Promise<AppUpdateActionResult>
 } {
   const [state, setState] = useState<AppUpdateSnapshot>(unavailableState)
 
@@ -52,10 +52,10 @@ export function useAppUpdates(): {
     return result
   }, [state])
 
-  const openRelease = useCallback(async (): Promise<AppUpdateActionResult> => {
+  const installUpdate = useCallback(async (): Promise<AppUpdateActionResult> => {
     const updates = window.printerApp?.updates
     if (!updates) return { ok: false, state, error: state.message }
-    const result = await updates.openRelease()
+    const result = await updates.installUpdate()
     if (!result.ok && result.error) setState({ ...result.state, message: result.error })
     return result
   }, [state])
@@ -64,6 +64,6 @@ export function useAppUpdates(): {
     state,
     isChecking: state.status === 'checking',
     checkForUpdates,
-    openRelease
+    installUpdate
   }
 }

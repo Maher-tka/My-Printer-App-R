@@ -1,11 +1,23 @@
-import { app, BrowserWindow, ipcMain, Notification, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Notification } from 'electron'
 import type { AppUpdateActionResult, AppUpdateSnapshot } from '../shared/update-types.js'
 import { readAppRRelease } from './online-account.js'
 import { recordAppError } from './release-runtime.js'
 
+import {
+  downloadRelease,
+  verifyDownload,
+  launchInstaller,
+  missingCli,
+  accessError,
+  invalidDownload,
+  type Download
+} from './update-download.js'
+import { hasUnsavedProject } from './project-persistence.js'
+
+let ready: Download | undefined
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000
 const STATE_EVENT = 'updates:state-changed'
-const RELEASES = 'https://github.com/Maher-tka/My-Printer-App-R/releases/tag/v'
+
 const VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/
 
 let state: AppUpdateSnapshot
@@ -27,31 +39,70 @@ export function registerAppUpdaterHandlers(previewOnly: boolean): void {
 
   ipcMain.handle('updates:get-state', () => ({ ...state }))
   ipcMain.handle('updates:check', checkForUpdates)
-  ipcMain.handle('updates:open-release', async (): Promise<AppUpdateActionResult> => {
-    const version = state.availableVersion
-    if (!version) return { ok: false, state: { ...state }, error: 'No update is available.' }
-    try {
-      await shell.openExternal(RELEASES + version)
-      return { ok: true, state: { ...state } }
-    } catch (error) {
-      recordAppError('app-updater-open', error)
-      return {
-        ok: false,
-        state: { ...state },
-        error: 'Could not open the App-R release in your browser.'
-      }
-    }
-  })
+  ipcMain.handle('updates:install', installUpdate)
 
   if (!enabled) return
   void checkForUpdates()
   setInterval(() => void checkForUpdates(), CHECK_INTERVAL_MS).unref()
 }
 
+async function installUpdate(): Promise<AppUpdateActionResult> {
+  const version = state.availableVersion
+  if (
+    !state.enabled ||
+    !version ||
+    checkInProgress ||
+    state.status === 'downloading' ||
+    state.status === 'installing'
+  ) {
+    return { ok: false, state: { ...state }, error: state.message }
+  }
+  try {
+    if (!ready) {
+      updateState({
+        status: 'downloading',
+        progress: 0,
+        message: 'Downloading and verifying the update…'
+      })
+      ready = await downloadRelease(version, (progress) => {
+        if (state.status === 'downloading') updateState({ progress })
+      })
+      updateState({
+        status: 'ready',
+        progress: undefined,
+        message: 'Update verified. Finish your work before restarting.'
+      })
+    } else {
+      if (BrowserWindow.getAllWindows().some(hasUnsavedProject)) {
+        const message = 'Save your project before restarting.'
+        updateState({ message })
+        return { ok: false, state: { ...state }, error: message }
+      }
+      updateState({ status: 'installing', message: 'Restarting to install the update…' })
+      await verifyDownload(ready.path, ready.hash)
+      await launchInstaller(ready, app.getPath('userData'))
+      app.quit()
+    }
+    return { ok: true, state: { ...state } }
+  } catch (error) {
+    const known =
+      error instanceof Error && [missingCli, accessError, invalidDownload].includes(error.message)
+    const message = known
+      ? error.message
+      : 'Update failed. Check your connection and disk space, then try again.'
+    recordAppError('app-updater-install', new Error(message))
+    ready = undefined
+    updateState({ status: 'error', message, progress: undefined })
+    return { ok: false, state: { ...state }, error: message }
+  }
+}
+
 function checkForUpdates(): Promise<AppUpdateActionResult> {
   if (!state.enabled) {
     return Promise.resolve({ ok: false, state: { ...state }, error: state.message })
   }
+  if (ready || state.status === 'downloading' || state.status === 'installing')
+    return Promise.resolve({ ok: true, state: { ...state } })
   checkInProgress ??= runUpdateCheck().finally(() => {
     checkInProgress = undefined
   })
@@ -83,7 +134,7 @@ async function runUpdateCheck(): Promise<AppUpdateActionResult> {
       updateState({
         status: 'available',
         availableVersion: version,
-        message: 'Open the release to download the update.',
+        message: 'Download the update here, then restart when ready.',
         lastCheckedAt
       })
       notifyAboutRelease(version)
@@ -116,12 +167,27 @@ function notifyAboutRelease(version: string): void {
   try {
     const notification = new Notification({
       title: 'My Printer App-R update available',
-      body: `Version ${version} is available. Click to open the release.`
+      body: `Version ${version} is available. Click to download the update.`
     })
     notification.once('click', () => {
-      void shell.openExternal(RELEASES + version).catch((error) => {
-        recordAppError('app-updater-open', error)
-      })
+      if (state.availableVersion === version && !ready) {
+        void installUpdate()
+          .then((result) => {
+            if (!result.ok && result.state.status === 'downloading') return
+            const notice = new Notification({
+              title: 'My Printer App-R · ' + version,
+              body: result.ok
+                ? 'Update verified. Go to Settings → App updates to restart.'
+                : result.state.message
+            })
+            updateNotification = notice
+            notice.show()
+          })
+          .catch((error) => recordAppError('app-updater-notification', error))
+      }
+      const window = BrowserWindow.getAllWindows()[0]
+      window?.show()
+      window?.focus()
     })
     notification.once('close', () => {
       if (updateNotification === notification) updateNotification = undefined

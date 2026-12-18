@@ -164,7 +164,7 @@ contextBridge.exposeInMainWorld('printerApp', {
   updates: {
     getState: (): Promise<AppUpdateSnapshot> => ipcRenderer.invoke('updates:get-state'),
     check: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:check'),
-    openRelease: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:open-release'),
+    installUpdate: (): Promise<AppUpdateActionResult> => ipcRenderer.invoke('updates:install'),
     onStateChanged: (callback: (state: AppUpdateSnapshot) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, state: AppUpdateSnapshot): void =>
         callback(state)

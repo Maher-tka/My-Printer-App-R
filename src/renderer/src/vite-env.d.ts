@@ -175,7 +175,7 @@ declare global {
       updates: {
         getState: () => Promise<AppUpdateSnapshot>
         check: () => Promise<AppUpdateActionResult>
-        openRelease: () => Promise<AppUpdateActionResult>
+        installUpdate: () => Promise<AppUpdateActionResult>
         onStateChanged: (callback: (state: AppUpdateSnapshot) => void) => () => void
       }
       saveFile: (request: PrinterAppSaveFileRequest) => Promise<PrinterAppSaveResult>

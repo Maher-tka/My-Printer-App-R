@@ -227,7 +227,8 @@ export function SettingsPage({
 function UpdatesSettings(): JSX.Element {
   const { t } = useLanguage()
 
-  const { state, isChecking, checkForUpdates, openRelease } = useAppUpdates()
+  const { state, isChecking, checkForUpdates, installUpdate } = useAppUpdates()
+  const busy = isChecking || state.status === 'downloading' || state.status === 'installing'
 
   return (
     <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
@@ -237,24 +238,34 @@ function UpdatesSettings(): JSX.Element {
           <h3 className="font-semibold text-foreground">{t('App updates')}</h3>
           <Badge variant={updateBadgeVariant(state)}>
             {t(updateBadgeLabel(state))}
-            {state.status === 'available' && <span dir="ltr">v{state.availableVersion}</span>}
+            {state.availableVersion && (
+              <span dir="ltr" className="ms-1">
+                v{state.availableVersion}
+              </span>
+            )}
           </Badge>
         </div>
         <p role="status" className="mt-1 text-sm leading-5 text-muted-foreground">
-          {t(state.message)}
+          {t(state.message)} {state.progress !== undefined && <bdi>{state.progress}%</bdi>}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         {state.availableVersion && (
-          <Button type="button" size="sm" onClick={() => void openRelease()}>
-            {t('View release')}
+          <Button type="button" size="sm" disabled={busy} onClick={() => void installUpdate()}>
+            {t(
+              state.status === 'ready'
+                ? 'Restart to update'
+                : state.status === 'downloading'
+                  ? 'Downloading'
+                  : 'Download update'
+            )}
           </Button>
         )}
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={!state.enabled || isChecking}
+          disabled={!state.enabled || busy || state.status === 'ready'}
           onClick={() => void checkForUpdates()}
         >
           <RefreshCw
@@ -270,12 +281,18 @@ function UpdatesSettings(): JSX.Element {
 
 function updateBadgeLabel(state: AppUpdateSnapshot): string {
   switch (state.status) {
+    case 'ready':
+      return 'Ready'
+    case 'downloading':
+      return 'Downloading'
+    case 'installing':
+      return 'Installing'
     case 'available':
       return 'Update available'
     case 'up-to-date':
       return 'Up to date'
     case 'error':
-      return 'Check failed'
+      return state.availableVersion ? 'Update failed' : 'Check failed'
     case 'checking':
       return 'Checking'
     default:

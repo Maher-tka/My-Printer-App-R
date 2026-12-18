@@ -2419,9 +2419,40 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Mise à jour disponible',
     ar: 'يتوفر تحديث'
   },
-  'View release': {
-    fr: 'Voir la version',
-    ar: 'عرض الإصدار'
+  'Download update': { fr: 'Télécharger la mise à jour', ar: 'تنزيل التحديث' },
+  Installing: { fr: 'Installation', ar: 'جارٍ التثبيت' },
+  'Update failed': { fr: 'Échec de la mise à jour', ar: 'تعذّر التحديث' },
+  'Downloading and verifying the update…': {
+    fr: 'Téléchargement et vérification de la mise à jour…',
+    ar: 'جارٍ تنزيل التحديث والتحقّق منه…'
+  },
+  'Update verified. Finish your work before restarting.': {
+    fr: 'Mise à jour vérifiée. Terminez vos travaux avant de redémarrer.',
+    ar: 'تم التحقّق من التحديث. أنهِ عملك قبل إعادة التشغيل.'
+  },
+  'Save your project before restarting.': {
+    fr: 'Enregistrez le projet avant de redémarrer.',
+    ar: 'احفظ مشروعك قبل إعادة التشغيل.'
+  },
+  'Restarting to install the update…': {
+    fr: 'Redémarrage pour installer la mise à jour…',
+    ar: 'جارٍ إعادة التشغيل لتثبيت التحديث…'
+  },
+  'Update failed. Check your connection and disk space, then try again.': {
+    fr: 'Vérifiez votre connexion et l’espace disque, puis réessayez.',
+    ar: 'تحقّق من اتصالك والمساحة المتاحة ثم أعد المحاولة.'
+  },
+  'Update verification failed. Download the update again.': {
+    fr: 'Échec de la vérification. Téléchargez à nouveau la mise à jour.',
+    ar: 'تعذّر التحقّق. نزّل التحديث مجددًا.'
+  },
+  'Install GitHub CLI and sign in to download private App-R updates.': {
+    fr: 'Installez GitHub CLI et connectez-vous pour télécharger les mises à jour privées d’App-R.',
+    ar: 'ثبّت GitHub CLI وسجّل الدخول لتنزيل تحديثات App-R الخاصة.'
+  },
+  'Sign in to GitHub CLI with an account that can access the private App-R repository.': {
+    fr: 'Connectez-vous à GitHub CLI avec un compte autorisé à accéder au dépôt privé App-R.',
+    ar: 'سجّل الدخول إلى GitHub CLI بحساب يملك صلاحية الوصول إلى مستودع App-R الخاص.'
   },
   'Updates are checked automatically on launch.': {
     fr: 'Les mises à jour sont vérifiées automatiquement au démarrage.',
@@ -2431,9 +2462,9 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'La version complète d’App-R vérifie automatiquement les mises à jour.',
     ar: 'يتحقق الإصدار الكامل من App-R من التحديثات تلقائيًا.'
   },
-  'Open the release to download the update.': {
-    fr: 'Ouvrez la page de la version pour télécharger la mise à jour.',
-    ar: 'افتح صفحة الإصدار لتنزيل التحديث.'
+  'Download the update here, then restart when ready.': {
+    fr: 'Téléchargez la mise à jour ici, puis redémarrez quand vous êtes prêt.',
+    ar: 'نزّل التحديث هنا ثم أعد التشغيل عندما تكون مستعدًا.'
   },
   'You’re running the latest available version.': {
     fr: 'Vous utilisez la dernière version disponible.',

@@ -25,3 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Native Explorer handler build failed.' }
 }
 
 & (Join-Path $PSScriptRoot 'build-fast-print-native.ps1')
+
+$frameworkCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $frameworkCompiler /nologo /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll ('/out:' + (Join-Path $output 'AppRUpdate.exe')) (Join-Path $root 'src\native\AppRUpdate.cs')
+if ($LASTEXITCODE -ne 0) { throw 'App-R updater build failed.' }

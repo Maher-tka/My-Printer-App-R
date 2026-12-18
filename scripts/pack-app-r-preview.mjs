@@ -73,6 +73,7 @@ const fullConfig = fullBuild
       portable: { artifactName: 'My Printer App-R Portable ${version}.${ext}' },
       extraResources: [
         ...manifest.build.extraResources,
+        { from: 'out/native/AppRUpdate.exe', to: 'AppRUpdate.exe' },
         {
           from: 'scripts',
           to: 'fast-print',

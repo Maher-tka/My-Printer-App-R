@@ -3,6 +3,9 @@ export type AppUpdateStatus =
   | 'idle'
   | 'checking'
   | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
   | 'up-to-date'
   | 'error'
 
@@ -11,6 +14,7 @@ export interface AppUpdateSnapshot {
   status: AppUpdateStatus
   currentVersion: string
   availableVersion?: string
+  progress?: number
   message: string
   lastCheckedAt?: string
 }
