@@ -4068,6 +4068,88 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Ajouter le même numéro',
     ar: 'إضافة نفس الرقم'
   },
+  'Ticket size': { fr: 'Taille du ticket', ar: 'حجم التذكرة' },
+  'Cutting marks': { fr: 'Repères de coupe', ar: 'علامات القص' },
+  'Corner crop marks (outside tickets)': {
+    fr: 'Traits de coupe à l’extérieur des tickets',
+    ar: 'علامات قص الزوايا خارج التذاكر'
+  },
+  'Cutting lines on first page only (0.25 pt)': {
+    fr: 'Lignes de coupe sur la première page seulement (0,25 pt)',
+    ar: 'خطوط قص على الصفحة الأولى فقط (0.25 نقطة)'
+  },
+  'Cutting-line color': { fr: 'Couleur des lignes de coupe', ar: 'لون خطوط القص' },
+  'Lines run through the center of gaps of at least 0.1 mm.': {
+    fr: 'Les lignes passent au milieu des espaces de 0,1 mm minimum.',
+    ar: 'تمر الخطوط بمنتصف المسافات التي لا تقل عن 0.1 مم.'
+  },
+  'Fit tickets per sheet': { fr: 'Tickets par feuille', ar: 'عدد التذاكر في الورقة' },
+  'per sheet': { fr: 'par feuille', ar: 'لكل ورقة' },
+  'Top left': { fr: 'En haut à gauche', ar: 'أعلى اليسار' },
+  'Drag the grid within the margins. Every sheet follows.': {
+    fr: 'Déplacez la grille entre les marges. Toutes les feuilles suivent.',
+    ar: 'اسحب الشبكة داخل الهوامش لتطبيق الموضع على جميع الأوراق.'
+  },
+  'Add stub number': { fr: 'Numéroter la souche', ar: 'إضافة الرقم إلى الكعب' },
+  'Unlock to set width and height separately.': {
+    fr: 'Déverrouillez pour régler séparément la largeur et la hauteur.',
+    ar: 'ألغِ القفل لضبط العرض والارتفاع بشكل مستقل.'
+  },
+  'The artwork stretches to fill both dimensions.': {
+    fr: 'Le visuel s’étire pour remplir les deux dimensions.',
+    ar: 'يتمدد التصميم ليملأ العرض والارتفاع المحددين.'
+  },
+  'Place numbers': { fr: 'Placer les numéros', ar: 'وضع الأرقام' },
+  'Background box': { fr: 'Fond du texte', ar: 'مربع خلف النص' },
+  'Box color': { fr: 'Couleur du fond', ar: 'لون المربع' },
+  'Box padding (mm)': { fr: 'Marge interne (mm)', ar: 'الهامش الداخلي (مم)' },
+  'Invalid background box.': { fr: 'Fond du texte invalide.', ar: 'إعدادات الخلفية غير صالحة.' },
+  'Click on the artwork to place the selected number. Only the text prints, in the same spot on every ticket.':
+    {
+      fr: 'Cliquez sur le visuel pour placer le numéro sélectionné. Seul le texte s’imprime, au même endroit sur chaque ticket.',
+      ar: 'انقر على التصميم لوضع الرقم المحدد. يُطبع النص فقط في الموضع نفسه على كل تذكرة.'
+    },
+  'Click to place or drag a number. Arrow keys move it by 0.1 mm.': {
+    fr: 'Cliquez pour placer un numéro ou faites-le glisser. Les flèches le déplacent de 0,1 mm.',
+    ar: 'انقر لوضع الرقم أو اسحبه. تحركه الأسهم بمقدار 0.1 مم.'
+  },
+  'Keep sheet 1 on top. Cut all sheets together, then collect piles from left to right, top to bottom.':
+    {
+      fr: 'Gardez la feuille 1 dessus. Coupez les feuilles ensemble et ramassez les piles de gauche à droite, puis de haut en bas.',
+      ar: 'اترك الورقة الأولى في الأعلى. قصّ الأوراق معًا ثم اجمع الرزم من اليسار إلى اليمين ومن الأعلى إلى الأسفل.'
+    },
+  'Back pages never consume a number.': {
+    fr: 'Le verso ne fait pas avancer la numérotation.',
+    ar: 'لا يتغير الرقم عند طباعة ظهر الورقة.'
+  },
+  'Large image resized for printing.': {
+    fr: 'Grande image réduite pour l’impression.',
+    ar: 'تم تصغير الصورة الكبيرة للطباعة.'
+  },
+  'Add your front design to export.': {
+    fr: 'Importez le recto pour exporter.',
+    ar: 'أضف تصميم الوجه الأمامي للتصدير.'
+  },
+  'Add a back design or choose a blank back.': {
+    fr: 'Ajoutez un verso ou choisissez un verso vierge.',
+    ar: 'أضف تصميمًا للظهر أو اختر ظهرًا فارغًا.'
+  },
+  'Add at least one number position.': {
+    fr: 'Ajoutez au moins un emplacement de numéro.',
+    ar: 'أضف موضعًا واحدًا على الأقل للرقم.'
+  },
+  'Use a valid position, color, alignment, rotation and a 4–200 pt font.': {
+    fr: 'Vérifiez la position, la couleur, l’alignement, la rotation et la taille (4 à 200 pt).',
+    ar: 'تحقق من الموضع واللون والمحاذاة والدوران وحجم الخط من 4 إلى 200 نقطة.'
+  },
+  'Fixed text must contain 1–200 printable English letters, numbers or symbols.': {
+    fr: 'Utilisez de 1 à 200 lettres anglaises, chiffres ou symboles imprimables.',
+    ar: 'استخدم من 1 إلى 200 حرف إنجليزي أو رقم أو رمز قابل للطباعة.'
+  },
+  'This label is outside the ticket. Move it or reduce its size.': {
+    fr: 'Le texte dépasse du ticket. Déplacez-le ou réduisez sa taille.',
+    ar: 'يتجاوز النص حدود التذكرة. حرّكه أو صغّر حجمه.'
+  },
   'All number positions on a ticket use the same sequence number.': {
     fr: 'Toutes les positions de numéro sur un ticket utilisent le même numéro de séquence.',
     ar: 'تستخدم جميع مواضع الأرقام على التذكرة نفس الرقم التسلسلي.'

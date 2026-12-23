@@ -47,6 +47,8 @@ export function getSequentialLayout(s: SequentialSettings): SequentialLayout {
   bound(s.ticketHeightMm, 1, 2000, 'Ticket height (mm)')
   bound(s.marginMm, 0, 1000, 'Margin (mm)')
   bound(s.gapMm, 0, 1000, 'Gap (mm)')
+  bound(s.offsetXMm ?? 0, -1000, 1000, 'Horizontal shift (mm)')
+  bound(s.offsetYMm ?? 0, -1000, 1000, 'Vertical shift (mm)')
   if (s.gutterCutLines && s.gapMm < 0.1)
     errors.push(
       'Gutter cutting lines need a gap of at least 0.1 mm so the 0.25 pt stroke stays outside the tickets.'
@@ -123,7 +125,22 @@ export function getSequentialLayout(s: SequentialSettings): SequentialLayout {
 }
 
 export function formatSequenceNumber(s: SequentialSettings, index: number): string {
-  return `${s.prefix}${String(s.startNumber + index * s.increment).padStart(s.digits, '0')}${s.suffix}`
+  return `${s.prefix}${String(s.startNumber + index * s.increment).padStart(Math.min(s.digits, 12), '0')}${s.suffix}`
+}
+
+/** A single translation for the whole grid, bounded by the printable area. */
+export function gridOffset(
+  s: SequentialSettings,
+  layout: Pick<SequentialLayout, 'columns' | 'rows'>
+) {
+  const limit = (sheet: number, count: number, ticket: number, offset = 0) => {
+    const room = Math.max(0, (sheet - count * ticket - (count - 1) * s.gapMm) / 2 - s.marginMm)
+    return Math.max(-room, Math.min(room, offset))
+  }
+  return {
+    offsetXMm: limit(s.sheetWidthMm, layout.columns, s.ticketWidthMm, s.offsetXMm),
+    offsetYMm: limit(s.sheetHeightMm, layout.rows, s.ticketHeightMm, s.offsetYMm)
+  }
 }
 
 export function getNumberSlots(
@@ -139,6 +156,23 @@ export function getNumberSlots(
     sheetIndex >= layout.sheetCount
   )
     return []
+  const slots = centeredSlots(s, layout, sheetIndex, side)
+  const { offsetXMm, offsetYMm } = gridOffset(s, layout)
+  if (!offsetXMm && !offsetYMm) return slots
+  const horizontalMirror = s.sheetHeightMm >= s.sheetWidthMm === (s.duplexFlip === 'long-edge')
+  return slots.map((slot) => ({
+    ...slot,
+    xMm: slot.xMm + (side === 'back' && horizontalMirror ? -offsetXMm : offsetXMm),
+    yMm: slot.yMm + (side === 'back' && !horizontalMirror ? -offsetYMm : offsetYMm)
+  }))
+}
+
+function centeredSlots(
+  s: SequentialSettings,
+  layout: SequentialLayout,
+  sheetIndex: number,
+  side: 'front' | 'back'
+): NumberSlot[] {
   const slots = runRustLayout('numberSlots', {
     ...s,
     columns: layout.columns,

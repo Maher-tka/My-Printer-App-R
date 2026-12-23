@@ -13,9 +13,8 @@ export async function loadNumberArtwork(
   previewMaxSize = 1200
 ): Promise<NumberArtwork> {
   if (!file.size) throw new Error('This file is empty. Choose a PDF, PNG, or JPG design.')
-  if (file.size > MAX_FILE_BYTES) throw new Error('Choose a design smaller than 30 MB.')
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  const signature = String.fromCharCode(...bytes.subarray(0, 1024))
+  const bytes = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
+  const signature = String.fromCharCode(...bytes)
   const kind = signature.includes('%PDF-')
     ? 'pdf'
     : bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71
@@ -27,42 +26,64 @@ export async function loadNumberArtwork(
   const artwork: NumberArtwork = {
     name: file.name,
     kind,
-    bytesBase64: kind === 'jpeg' ? '' : encodeBytes(bytes),
+    bytesBase64: '',
     pageNumber: 1,
     pageCount: 1,
     widthMm: 0,
     heightMm: 0,
     previewDataUrl: ''
   }
-  if (kind === 'pdf') return changeNumberArtworkPage(artwork, pageNumber, previewMaxSize, bytes)
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'image/' + kind }))
+  if (kind === 'pdf') {
+    if (file.size > MAX_FILE_BYTES) throw new Error('Choose a PDF smaller than 30 MB.')
+    const source = new Uint8Array(await file.arrayBuffer())
+    artwork.bytesBase64 = encodeBytes(source)
+    return changeNumberArtworkPage(artwork, pageNumber, previewMaxSize, source)
+  }
+  const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
-    if (image.naturalWidth * image.naturalHeight > MAX_IMAGE_PIXELS) {
-      throw new Error('This image is too large to preview. Resize it below 40 megapixels.')
-    }
-    // Re-encode JPEGs at their decoded orientation so PDF embedding matches the
-    // browser preview even for phone photos with EXIF rotation.
-    let exportBytesBase64 = artwork.bytesBase64
-    if (kind === 'jpeg') {
+    const { naturalWidth: width, naturalHeight: height } = image
+    if (!width || !height) throw new Error('The artwork has invalid dimensions.')
+    // Keep the original print aspect and physical size even when the stored raster
+    // must be reduced to stay within canvas and editable project limits.
+    let scale = Math.min(
+      1,
+      Math.sqrt(MAX_IMAGE_PIXELS / (width * height)),
+      16384 / Math.max(width, height)
+    )
+    if (kind === 'png' && scale === 1 && file.size <= MAX_FILE_BYTES) {
+      artwork.bytesBase64 = encodeBytes(new Uint8Array(await file.arrayBuffer()))
+    } else {
+      // Normalize EXIF orientation for JPEGs. Keep transparency when reducing PNGs.
       const normalized = document.createElement('canvas')
-      normalized.width = image.naturalWidth
-      normalized.height = image.naturalHeight
-      const normalizedContext = normalized.getContext('2d')
-      if (!normalizedContext) throw new Error('Could not prepare the image orientation.')
-      normalizedContext.drawImage(image, 0, 0)
-      exportBytesBase64 = normalized.toDataURL('image/jpeg', 0.98).split(',')[1]
-      normalized.width = normalized.height = 0
-      if (exportBytesBase64.length > (MAX_FILE_BYTES * 4) / 3) {
-        throw new Error('The decoded image is too large. Resize it before importing.')
+      while (true) {
+        normalized.width = Math.max(1, Math.floor(width * scale))
+        normalized.height = Math.max(1, Math.floor(height * scale))
+        const context = normalized.getContext('2d')
+        if (!context) throw new Error('Could not prepare the image orientation.')
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(image, 0, 0, normalized.width, normalized.height)
+        const blob = await new Promise<Blob | null>((resolve) =>
+          normalized.toBlob(resolve, 'image/' + kind, 0.98)
+        )
+        normalized.width = normalized.height = 0
+        if (!blob) throw new Error('Could not prepare the image for printing.')
+        if (blob.size <= MAX_FILE_BYTES) {
+          artwork.bytesBase64 = encodeBytes(new Uint8Array(await blob.arrayBuffer()))
+          break
+        }
+        scale *= 0.95 * Math.sqrt(MAX_FILE_BYTES / blob.size)
       }
     }
     const canvas = document.createElement('canvas')
-    const scale = Math.min(1, previewMaxSize / Math.max(image.naturalWidth, image.naturalHeight))
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const previewScale = Math.min(
+      1,
+      previewMaxSize / Math.max(image.naturalWidth, image.naturalHeight)
+    )
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * previewScale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * previewScale))
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Could not prepare the image preview.')
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -70,7 +91,7 @@ export async function loadNumberArtwork(
     canvas.width = canvas.height = 0
     return {
       ...artwork,
-      bytesBase64: exportBytesBase64,
+      rasterReduced: scale < 1,
       widthMm: (image.naturalWidth * 25.4) / 300,
       heightMm: (image.naturalHeight * 25.4) / 300,
       previewDataUrl

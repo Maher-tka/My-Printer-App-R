@@ -51,6 +51,76 @@ function contents(document: PDFDocument, pageIndex: number): string {
 }
 const font = await doc.embedFont(StandardFonts.Helvetica)
 const encoded = (text: string) => font.encodeText(text).toString()
+const boxed = await PDFDocument.load(
+  await exportSequentialPdf({
+    ...project,
+    settings: { ...project.settings, quantity: 1, backMode: 'blank' },
+    positions: [
+      { ...project.positions[0], box: { color: '#ff00ff', paddingMm: 1 } },
+      {
+        ...project.positions[1],
+        kind: 'text',
+        text: 'Gate',
+        xMm: 60,
+        yMm: 30,
+        rotation: 90,
+        box: { color: '#00ffff', paddingMm: 2 }
+      }
+    ]
+  })
+)
+const boxedStream = contents(boxed, 0)
+assert.ok(
+  boxedStream.includes('1 0 1 rg') &&
+    boxedStream.indexOf('1 0 1 rg') < boxedStream.indexOf(encoded('0001'))
+)
+assert.ok(
+  boxedStream.includes('0 1 1 rg') &&
+    boxedStream.indexOf('0 1 1 rg') < boxedStream.indexOf(encoded('Gate'))
+)
+assert.equal(contents(boxed, 1), '')
+await assert.rejects(
+  exportSequentialPdf({
+    ...project,
+    positions: [{ ...project.positions[0], xMm: 0, box: { color: '#ffffff', paddingMm: 1 } }]
+  }),
+  /outside/
+)
+const verticalStub = {
+  ...project.positions[0],
+  id: 'vertical',
+  xMm: 85,
+  yMm: 60,
+  rotation: 90 as const,
+  align: 'center' as const,
+  // Old projects may include a background. It must never be painted.
+  cover: { widthMm: 24, heightMm: 6, color: '#ff00ff' }
+}
+const rotated = await PDFDocument.load(
+  await exportSequentialPdf({
+    ...project,
+    positions: [project.positions[0], verticalStub],
+    settings: { ...project.settings, backMode: 'none', offsetXMm: 2, offsetYMm: -2 }
+  })
+)
+for (let index = 0; index < 3; index++) {
+  const stream = contents(rotated, index)
+  assert.equal(stream.split(encoded('000' + (index + 1))).length - 1, 2)
+  assert.doesNotMatch(
+    stream,
+    /1 0 1 rg|\bre\b|^f\*?$/m,
+    'numbers print as text without a background path'
+  )
+  assert.match(stream, /-1 1 [^ ]+ 0 0 cm/, 'the stub rotates clockwise')
+}
+await assert.rejects(
+  exportSequentialPdf({ ...project, positions: [{ ...verticalStub, xMm: 1 }] }),
+  /outside/
+)
+await assert.rejects(
+  exportSequentialPdf({ ...project, positions: [{ ...verticalStub, yMm: 5 }] }),
+  /outside/
+)
 for (const page of [0, 1])
   for (const label of ['0001', '0004', '0007', '0010'])
     assert.equal(contents(doc, page).split(encoded(label)).length - 1, 2)
@@ -68,6 +138,25 @@ const simplex = await PDFDocument.load(
   await exportSequentialPdf({ ...project, settings: { ...project.settings, backMode: 'none' } })
 )
 assert.equal(simplex.getPageCount(), 3)
+const stretched = await PDFDocument.load(
+  await exportSequentialPdf({
+    ...project,
+    settings: {
+      ...project.settings,
+      lockAspectRatio: false,
+      ticketWidthMm: 130,
+      ticketHeightMm: 60
+    }
+  })
+)
+for (const index of [0, 1]) {
+  const stream = contents(stretched, index)
+  // The source page is rotated 90 degrees. Its 200 × 150 pt crop maps to 60 × 130 mm.
+  const scale = stream.match(/([\d.]+) 0 0 ([\d.]+) 0 0 cm\n1 0 0 1 0 0 cm\n[^\n]* Do/)
+  assert.ok(scale, 'missing artwork transform')
+  assert.ok(Math.abs((Number(scale[1]) * 200 * 25.4) / 72 - 60) < 1e-8)
+  assert.ok(Math.abs((Number(scale[2]) * 150 * 25.4) / 72 - 130) < 1e-8)
+}
 const acrossSheet = await PDFDocument.load(
   await exportSequentialPdf({
     ...project,

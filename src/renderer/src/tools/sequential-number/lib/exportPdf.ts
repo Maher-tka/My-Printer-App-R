@@ -2,15 +2,19 @@ import { saveGeneratedPdf } from '../../../pdf/saveGeneratedPdf'
 import {
   PDFDocument,
   StandardFonts,
+  pushGraphicsState,
+  popGraphicsState,
+  translate,
+  rotateDegrees,
   degrees,
   rgb,
   type PDFEmbeddedPage,
   type PDFImage,
   type PDFPage
 } from 'pdf-lib'
+import { labelGeometry, positionProblem } from './labels'
 import type { NumberArtwork, SequentialProject } from '../types'
 import {
-  formatSequenceNumber,
   getNumberSlots,
   getSequentialLayout,
   positionLabel,
@@ -19,6 +23,12 @@ import {
 } from './layout'
 
 const pt = (mm: number) => (mm * 72) / 25.4
+const ink = (hex: string) =>
+  rgb(
+    parseInt(hex.slice(1, 3), 16) / 255,
+    parseInt(hex.slice(3, 5), 16) / 255,
+    parseInt(hex.slice(5, 7), 16) / 255
+  )
 const yieldTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 export async function exportSequentialPdf(
@@ -43,40 +53,9 @@ export async function exportSequentialPdf(
     )
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
-  const finalLabel = formatSequenceNumber(s, s.quantity - 1)
   for (const position of project.positions) {
-    if (
-      !Number.isFinite(position.xMm) ||
-      !Number.isFinite(position.yMm) ||
-      !Number.isFinite(position.fontSizePt) ||
-      position.fontSizePt < 4 ||
-      position.fontSizePt > 200 ||
-      !/^#[0-9a-f]{6}$/i.test(position.color) ||
-      !['left', 'center', 'right'].includes(position.align)
-    )
-      throw new Error(
-        'Each number position needs a valid location, 4–200 pt font size, alignment and #RRGGBB color.'
-      )
-    if (
-      position.kind === 'text' &&
-      (!position.text?.trim() || position.text.length > 200 || /[^\x20-\x7e]/.test(position.text))
-    )
-      throw new Error(
-        'Fixed text must contain 1�200 printable English letters, numbers or symbols.'
-      )
-    const width = font.widthOfTextAtSize(positionLabel(position, finalLabel), position.fontSizePt)
-    const x =
-      pt(position.xMm) -
-      (position.align === 'center' ? width / 2 : position.align === 'right' ? width : 0)
-    if (
-      x < -0.01 ||
-      x + width > pt(s.ticketWidthMm) + 0.01 ||
-      position.yMm < 0 ||
-      pt(position.yMm) + font.heightAtSize(position.fontSizePt) > pt(s.ticketHeightMm) + 0.01
-    )
-      throw new Error(
-        'A number extends outside the ticket. Move its position, reduce its font size, or shorten the prefix/suffix.'
-      )
+    const problem = positionProblem(position, s)
+    if (problem) throw new Error(problem)
   }
   const embed = async (art: NumberArtwork) => {
     checkAbort()
@@ -132,15 +111,15 @@ export async function exportSequentialPdf(
     const width = swapped ? artwork.asset.height : artwork.asset.width
     const height = swapped ? artwork.asset.width : artwork.asset.height
     const scale = Math.min(pt(s.ticketWidthMm) / width, pt(s.ticketHeightMm) / height)
-    const w = width * scale,
-      h = height * scale
+    const w = s.lockAspectRatio === false ? pt(s.ticketWidthMm) : width * scale
+    const h = s.lockAspectRatio === false ? pt(s.ticketHeightMm) : height * scale
     const left = x + (pt(s.ticketWidthMm) - w) / 2,
       bottom = y + (pt(s.ticketHeightMm) - h) / 2
     const config = {
       x: left + (artwork.rotation === 180 || artwork.rotation === 270 ? w : 0),
       y: bottom + (artwork.rotation === 90 || artwork.rotation === 180 ? h : 0),
-      width: artwork.asset.width * scale,
-      height: artwork.asset.height * scale,
+      width: swapped ? h : w,
+      height: swapped ? w : h,
       rotate: degrees(-artwork.rotation)
     }
     if (artwork.pdf) page.drawPage(artwork.asset as PDFEmbeddedPage, config)
@@ -170,28 +149,28 @@ export async function exportSequentialPdf(
           if (side === 'front' || s.numberBack)
             for (const position of project.positions) {
               const label = positionLabel(position, slot.label)
-              const textWidth = font.widthOfTextAtSize(label, position.fontSizePt)
-              const alignOffset =
-                position.align === 'center'
-                  ? textWidth / 2
-                  : position.align === 'right'
-                    ? textWidth
-                    : 0
-              const hex = position.color.slice(1)
+              const g = labelGeometry(position, label)
+              page.pushOperators(
+                pushGraphicsState(),
+                translate(x + pt(position.xMm), y + pt(s.ticketHeightMm - position.yMm)),
+                rotateDegrees(-(position.rotation ?? 0))
+              )
+              if (position.box)
+                page.drawRectangle({
+                  x: pt(g.left - g.pad),
+                  y: -pt(g.height + g.pad),
+                  width: pt(g.width + 2 * g.pad),
+                  height: pt(g.height + 2 * g.pad),
+                  color: ink(position.box.color)
+                })
               page.drawText(label, {
                 font,
                 size: position.fontSizePt,
-                x: x + pt(position.xMm) - alignOffset,
-                y:
-                  y +
-                  pt(s.ticketHeightMm - position.yMm) -
-                  font.heightAtSize(position.fontSizePt, { descender: false }),
-                color: rgb(
-                  parseInt(hex.slice(0, 2), 16) / 255,
-                  parseInt(hex.slice(2, 4), 16) / 255,
-                  parseInt(hex.slice(4, 6), 16) / 255
-                )
+                x: pt(g.left),
+                y: -pt(g.baseline),
+                color: ink(position.color)
               })
+              page.pushOperators(popGraphicsState())
             }
           if (s.cropMarks) {
             const line = (x1: number, y1: number, x2: number, y2: number) =>
@@ -228,17 +207,12 @@ export async function exportSequentialPdf(
         }
       }
       if (sheet === 0 && side === 'front') {
-        const hex = (s.cuttingLineColor ?? '#000000').slice(1)
         for (const line of getGutterCutLines(s, getNumberSlots(s, sheet, side))) {
           page.drawLine({
             start: { x: pt(line.x1), y: pt(s.sheetHeightMm - line.y1) },
             end: { x: pt(line.x2), y: pt(s.sheetHeightMm - line.y2) },
             thickness: GUTTER_LINE_WIDTH_PT,
-            color: rgb(
-              parseInt(hex.slice(0, 2), 16) / 255,
-              parseInt(hex.slice(2, 4), 16) / 255,
-              parseInt(hex.slice(4, 6), 16) / 255
-            )
+            color: ink(s.cuttingLineColor ?? '#000000')
           })
         }
       }

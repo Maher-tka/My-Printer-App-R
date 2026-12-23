@@ -1,6 +1,17 @@
 import { getGutterCutLines, GUTTER_LINE_WIDTH_MM } from './layout'
 import { isSequentialProject } from '../../../../../shared/sequential-validation'
-import { createRepeatedNumberPosition, moveNumberPosition } from './positioning'
+import { createRepeatedNumberPosition, createStubPosition, moveNumberPosition } from './positioning'
+import {
+  changeTicketDimension,
+  fitSheet,
+  openTicketTemplate,
+  resizeTickets,
+  setAspectLock,
+  setFrontArtwork,
+  sheetFits,
+  ticketAspect
+} from './sizing'
+import { labelCenter, placeAt, positionProblem } from './labels'
 import assert from 'node:assert/strict'
 import {
   createDefaultSequentialProject,
@@ -9,6 +20,155 @@ import {
   getSequentialLayout
 } from './layout'
 const settings = createDefaultSequentialProject().settings
+const concert = setFrontArtwork(createDefaultSequentialProject(), {
+  kind: 'jpeg',
+  name: 'concert.jpg',
+  widthMm: (2480 * 25.4) / 300,
+  heightMm: (1181 * 25.4) / 300,
+  pageNumber: 1,
+  pageCount: 1,
+  bytesBase64: 'AQID',
+  previewDataUrl: 'data:image/png;base64,AQID'
+})
+const aspect = 2480 / 1181
+assert.equal(getSequentialLayout(concert.settings).capacity, 3)
+assert.ok(
+  Math.abs(concert.settings.ticketWidthMm / concert.settings.ticketHeightMm - aspect) < 0.0001
+)
+for (const ratio of [aspect, 1 / aspect, 1, 0.1, 10]) {
+  for (const size of sheetFits(settings, ratio)) {
+    const fitted = getSequentialLayout({ ...settings, ...size })
+    assert.equal(fitted.capacity, size.capacity)
+    assert.ok(Math.abs(size.ticketWidthMm / size.ticketHeightMm - ratio) < 1e-10)
+    assert.deepEqual(fitted.errors, [])
+  }
+}
+const small = setFrontArtwork(createDefaultSequentialProject(), {
+  ...concert.front!,
+  widthMm: 60,
+  heightMm: 30
+})
+assert.equal(small.settings.ticketWidthMm, 60, 'an import which fits keeps its natural size')
+const huge = setFrontArtwork(createDefaultSequentialProject(), {
+  ...concert.front!,
+  widthMm: 18000,
+  heightMm: 32000
+})
+assert.deepEqual(getSequentialLayout(huge.settings).errors, [])
+assert.equal(isSequentialProject(huge), true)
+const custom = fitSheet({
+  ...concert,
+  settings: { ...concert.settings, sheetWidthMm: 100, sheetHeightMm: 110 }
+})
+assert.ok(custom.settings.ticketWidthMm <= 80)
+const oldPosition = {
+  ...concert.positions[0],
+  xMm: 30,
+  yMm: 20,
+  cover: { widthMm: 24, heightMm: 6, color: '#ffffff' }
+}
+const legacy = openTicketTemplate({
+  ...concert,
+  settings: { ...concert.settings, ticketWidthMm: 150, ticketHeightMm: 60 },
+  positions: [oldPosition]
+})
+assert.ok(
+  !('cover' in legacy.positions[0]),
+  'opening an old project discards solid number backgrounds'
+)
+assert.ok(Math.abs(legacy.settings.ticketWidthMm - 60 * aspect) < 1e-8, 'trim at the artwork edges')
+assert.ok(
+  Math.abs(legacy.positions[0].xMm - (30 - (150 - 60 * aspect) / 2)) < 0.001,
+  'preserve the label relative to the artwork'
+)
+const stub = createStubPosition(concert, 'stub')
+assert.equal(stub.rotation, 90)
+assert.equal(stub.align, 'center')
+assert.ok(stub.xMm > concert.settings.ticketWidthMm / 2)
+concert.positions.push(stub)
+const free = setAspectLock(concert, false)
+const changedWidth = changeTicketDimension(free, 'width', 130)
+assert.equal(changedWidth.settings.ticketHeightMm, concert.settings.ticketHeightMm)
+const customTicket = changeTicketDimension(changedWidth, 'height', 60)
+assert.equal(customTicket.settings.ticketWidthMm, 130)
+assert.equal(customTicket.settings.ticketHeightMm, 60)
+assert.equal(ticketAspect(customTicket), 130 / 60)
+assert.equal(getSequentialLayout(customTicket.settings).capacity, 4)
+assert.deepEqual(openTicketTemplate(JSON.parse(JSON.stringify(customTicket))), customTicket)
+assert.equal(isSequentialProject(customTicket), true)
+assert.equal(
+  isSequentialProject({ ...free, settings: { ...free.settings, lockAspectRatio: 'false' } }),
+  false
+)
+const relocked = setAspectLock(customTicket, true)
+assert.equal(relocked.settings.ticketWidthMm, 130)
+assert.ok(Math.abs(relocked.settings.ticketHeightMm - 130 / aspect) < 1e-8)
+for (const [i, p] of customTicket.positions.entries()) {
+  const center = labelCenter(p, customTicket.settings)
+  const original = labelCenter(concert.positions[i], concert.settings)
+  assert.ok(Math.abs(center.x / 130 - original.x / concert.settings.ticketWidthMm) < 0.0001)
+  assert.ok(Math.abs(center.y / 60 - original.y / concert.settings.ticketHeightMm) < 0.0001)
+  assert.equal(p.fontSizePt, concert.positions[i].fontSizePt)
+}
+const reduced = resizeTickets(concert, sheetFits(settings, aspect).find((f) => f.capacity === 4)!)
+assert.equal(getSequentialLayout(reduced.settings).capacity, 4)
+for (const [i, pos] of reduced.positions.entries()) {
+  const a = concert.positions[i]
+  assert.ok(pos.fontSizePt < a.fontSizePt)
+  assert.ok(!('cover' in pos))
+  assert.ok(
+    Math.abs(pos.xMm / reduced.settings.ticketWidthMm - a.xMm / concert.settings.ticketWidthMm) <
+      0.0001
+  )
+  assert.ok(
+    Math.abs(pos.yMm / reduced.settings.ticketHeightMm - a.yMm / concert.settings.ticketHeightMm) <
+      0.0001
+  )
+  assert.equal(positionProblem(pos, reduced.settings), null)
+}
+for (const angle of [0, 90, 180, 270] as const) {
+  const p = placeAt({ ...stub, rotation: angle }, settings, { x: 40, y: 25 })
+  const center = labelCenter(p, settings)
+  assert.ok(Math.abs(center.x - 40) < 0.001 && Math.abs(center.y - 25) < 0.001)
+  for (const edge of [-500, 500]) {
+    assert.equal(positionProblem(placeAt(p, settings, { x: edge, y: edge }), settings), null)
+  }
+}
+assert.equal(isSequentialProject(JSON.parse(JSON.stringify(reduced))), true)
+assert.equal(isSequentialProject({ ...concert, positions: [{ ...stub, rotation: 45 }] }), false)
+for (const duplexFlip of ['long-edge', 'short-edge'] as const) {
+  const job = { ...reduced.settings, quantity: 11, offsetXMm: 9, offsetYMm: -100, duplexFlip }
+  const pages = [0, 1, 2].map((index) => getNumberSlots(job, index))
+  assert.deepEqual(
+    pages[0].map((slot) => slot.number),
+    [1, 4, 7, 10]
+  )
+  assert.deepEqual(
+    pages[2].map((slot) => slot.number),
+    [3, 6, 9, null]
+  )
+  assert.ok(Math.abs(pages[0][0].xMm - (210 - job.ticketWidthMm) / 2 - 9) < 1e-8)
+  assert.ok(pages[0][0].yMm >= job.marginMm - 1e-8)
+  for (const [index, page] of pages.entries()) {
+    const back = getNumberSlots(job, index, 'back')
+    for (const [i, slot] of page.entries()) {
+      assert.equal(slot.xMm, pages[0][i].xMm)
+      assert.equal(slot.yMm, pages[0][i].yMm)
+      assert.equal(slot.number, back[i].number)
+      assert.ok(
+        Math.abs(
+          back[i].xMm - (duplexFlip === 'long-edge' ? 210 - slot.xMm - job.ticketWidthMm : slot.xMm)
+        ) < 1e-8
+      )
+      assert.ok(
+        Math.abs(
+          back[i].yMm -
+            (duplexFlip === 'short-edge' ? 297 - slot.yMm - job.ticketHeightMm : slot.yMm)
+        ) < 1e-8
+      )
+    }
+  }
+}
 const s = {
   ...settings,
   sheetWidthMm: 210,

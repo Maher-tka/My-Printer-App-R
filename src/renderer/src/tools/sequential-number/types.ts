@@ -7,6 +7,7 @@ export interface NumberArtwork {
   widthMm: number
   heightMm: number
   previewDataUrl: string
+  rasterReduced?: boolean
 }
 
 export interface NumberPosition {
@@ -18,6 +19,8 @@ export interface NumberPosition {
   fontSizePt: number
   color: string
   align: 'left' | 'center' | 'right'
+  rotation?: 0 | 90 | 180 | 270
+  box?: { color: string; paddingMm: number }
 }
 
 export interface SequentialSettings {
@@ -26,8 +29,11 @@ export interface SequentialSettings {
   sheetHeightMm: number
   ticketWidthMm: number
   ticketHeightMm: number
+  lockAspectRatio?: boolean
   marginMm: number
   gapMm: number
+  offsetXMm?: number
+  offsetYMm?: number
   startNumber: number
   quantity: number
   increment: number

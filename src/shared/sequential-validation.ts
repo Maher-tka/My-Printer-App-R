@@ -15,6 +15,7 @@ export function isSequentialProject(value: unknown): boolean {
     !oneOf(s.duplexFlip, ['long-edge', 'short-edge']) ||
     typeof s.numberBack !== 'boolean' ||
     typeof s.cropMarks !== 'boolean' ||
+    (s.lockAspectRatio !== undefined && typeof s.lockAspectRatio !== 'boolean') ||
     (s.gutterCutLines !== undefined && typeof s.gutterCutLines !== 'boolean') ||
     (s.cuttingLineColor !== undefined &&
       (typeof s.cuttingLineColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(s.cuttingLineColor)))
@@ -26,6 +27,8 @@ export function isSequentialProject(value: unknown): boolean {
   if (
     !finite(s.marginMm, 0, 1000) ||
     !finite(s.gapMm, 0, 1000) ||
+    (s.offsetXMm !== undefined && !finite(s.offsetXMm, -1000, 1000)) ||
+    (s.offsetYMm !== undefined && !finite(s.offsetYMm, -1000, 1000)) ||
     !integer(s.startNumber, 0, Number.MAX_SAFE_INTEGER) ||
     !integer(s.quantity, 1, 100000) ||
     !integer(s.increment, 1, Number.MAX_SAFE_INTEGER) ||
@@ -50,6 +53,12 @@ export function isSequentialProject(value: unknown): boolean {
       typeof p.color !== 'string' ||
       !/^#[0-9a-fA-F]{6}$/.test(p.color) ||
       !oneOf(p.align, ['left', 'center', 'right']) ||
+      (p.box !== undefined &&
+        (!record(p.box) ||
+          !finite(p.box.paddingMm, 0, 100) ||
+          typeof p.box.color !== 'string' ||
+          !/^#[0-9a-f]{6}$/i.test(p.box.color))) ||
+      (p.rotation !== undefined && ![0, 90, 180, 270].includes(p.rotation as number)) ||
       (p.kind !== undefined && !oneOf(p.kind, ['number', 'text'])) ||
       (p.text !== undefined && (typeof p.text !== 'string' || p.text.length > 200)) ||
       (p.kind === 'text' && typeof p.text !== 'string')
@@ -67,6 +76,7 @@ function artwork(value: unknown): boolean {
     typeof value.name !== 'string' ||
     value.name.length > 1000 ||
     !oneOf(value.kind, ['pdf', 'png', 'jpeg']) ||
+    (value.rasterReduced !== undefined && typeof value.rasterReduced !== 'boolean') ||
     !integer(value.pageCount, 1, 100000) ||
     !integer(value.pageNumber, 1, Number(value.pageCount)) ||
     !finite(value.widthMm, 0.001, 100000) ||

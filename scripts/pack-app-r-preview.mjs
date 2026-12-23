@@ -72,7 +72,6 @@ const fullConfig = fullBuild
       },
       portable: { artifactName: 'My Printer App-R Portable ${version}.${ext}' },
       extraResources: [
-        ...manifest.build.extraResources,
         { from: 'out/native/AppRUpdate.exe', to: 'AppRUpdate.exe' },
         {
           from: 'scripts',
@@ -106,7 +105,9 @@ await build({
     electronDist,
     directories: { output },
     extraResources: [
-      ...(fullConfig.extraResources ?? manifest.build.extraResources),
+      // electron-builder already merges package.json resources. Duplicating them
+      // can race two copies of the same Windows executable.
+      ...(fullConfig.extraResources ?? []),
       { from: rustLicenses, to: 'licenses/rust-dependencies' }
     ]
   }

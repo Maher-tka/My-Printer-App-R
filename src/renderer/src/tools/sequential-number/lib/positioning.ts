@@ -1,4 +1,16 @@
 import type { NumberPosition, SequentialProject } from '../types'
+import { labelCenter, placeAt } from './labels'
+
+export function createStubPosition(project: SequentialProject, id: string): NumberPosition {
+  const s = project.settings
+  const source = project.positions.find((p) => p.kind !== 'text')
+  if (!source) return createRepeatedNumberPosition(project, '', id)
+  const right = labelCenter(source, s).x < s.ticketWidthMm / 2
+  return placeAt({ ...source, id, kind: 'number', align: 'center', rotation: 90 }, s, {
+    x: s.ticketWidthMm * (right ? 0.9 : 0.1),
+    y: s.ticketHeightMm / 2
+  })
+}
 
 export function createRepeatedNumberPosition(
   project: SequentialProject,

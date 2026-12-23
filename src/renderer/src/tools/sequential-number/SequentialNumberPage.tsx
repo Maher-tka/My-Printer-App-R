@@ -5,7 +5,7 @@ import { useLanguage } from '@/i18n/useLanguage'
 import { NumberColorInput } from './NumberColorInput'
 import { NumberDesignEditor } from './NumberDesignEditor'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Layers, Plus, RotateCw, Trash2 } from 'lucide-react'
+import { Plus, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToolHeader } from '../shared/ToolHeader'
 import { ToolSettingsTabs } from '../shared/ToolSettingsTabs'
@@ -23,15 +23,20 @@ import type { NumberArtwork, NumberPosition, SequentialProject, SequentialSettin
 import {
   createDefaultSequentialProject,
   formatSequenceNumber,
-  positionLabel,
-  getNumberSlots,
-  getGutterCutLines,
-  GUTTER_LINE_WIDTH_MM,
   getSequentialLayout
 } from './lib/layout'
 import { loadNumberArtwork, changeNumberArtworkPage } from './lib/artwork'
 import { createSequentialProjectFile } from './lib/project'
-import { createRepeatedNumberPosition } from './lib/positioning'
+import { SheetPreview } from './SheetPreview'
+import {
+  changeTicketDimension,
+  fitSheet,
+  openTicketTemplate,
+  setAspectLock,
+  setFrontArtwork
+} from './lib/sizing'
+import { keepInside, labelCenter, placeAt, positionProblem } from './lib/labels'
+import { createStubPosition, createRepeatedNumberPosition } from './lib/positioning'
 import { exportSequentialPdf } from './lib/exportPdf'
 
 interface Props extends ToolFileDropProps {
@@ -47,7 +52,7 @@ function Field({ label, children }: { label: string; children: ReactNode }): JSX
   const { t } = useLanguage()
 
   return (
-    <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
+    <label className="grid min-w-0 content-end gap-1.5 text-xs font-medium text-muted-foreground">
       {t(label)}
       {children}
     </label>
@@ -59,6 +64,7 @@ function Numeric({
   onChange,
   min = 0,
   max,
+  commitOnBlur = false,
   step = 1
 }: {
   label: string
@@ -66,20 +72,36 @@ function Numeric({
   onChange: (n: number) => void
   min?: number
   max?: number
+  commitOnBlur?: boolean
   step?: number
 }): JSX.Element {
   const { t } = useLanguage()
 
+  const [draft, setDraft] = useState<string | null>(null)
   return (
     <Field label={t(label)}>
       <input
         className={inputClass}
         type="number"
-        value={Number.isFinite(value) ? value : ''}
+        value={draft ?? (Number.isFinite(value) ? value : '')}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
+        onChange={(e) =>
+          commitOnBlur ? setDraft(e.target.value) : onChange(Number(e.target.value))
+        }
+        onBlur={() => {
+          if (draft === null) return
+          const next = Number(draft)
+          if (draft && Number.isFinite(next) && next >= min && (max === undefined || next <= max))
+            onChange(next)
+          setDraft(null)
+        }}
+        onKeyDown={(e) => {
+          if (!commitOnBlur) return
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setDraft(null)
+        }}
       />
     </Field>
   )
@@ -122,14 +144,16 @@ export function SequentialNumberPage({
 }: Props): JSX.Element {
   const { t } = useLanguage()
 
-  const [project, setProject] = useState<SequentialProject>(
-    () => openedProject?.project.payload ?? createDefaultSequentialProject()
+  const [project, setProject] = useState<SequentialProject>(() =>
+    openedProject
+      ? openTicketTemplate(openedProject.project.payload)
+      : createDefaultSequentialProject()
   )
   const [filePath, setFilePath] = useState(openedProject?.filePath ?? null)
   const [metadata, setMetadata] = useState<ProjectMetadata | null>(
     () => openedProject?.project.metadata ?? createSequentialProjectFile(project).metadata
   )
-  const [savedKey, setSavedKey] = useState(() => JSON.stringify(project))
+  const [savedProject, setSavedProject] = useState(project)
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [printing, setPrinting] = useState(false)
@@ -141,14 +165,15 @@ export function SequentialNumberPage({
   const [workspaceTab, setWorkspaceTab] = useState<'sheet' | 'design'>('sheet')
   const operationRef = useRef(0)
   const settings = project.settings
-  const stateKey = useMemo(() => JSON.stringify(project), [project])
-  const dirty = stateKey !== savedKey
+  // The artwork objects are immutable. Avoid serializing both image files on every edit.
+  const dirty =
+    project.front !== savedProject.front ||
+    project.back !== savedProject.back ||
+    project.name !== savedProject.name ||
+    JSON.stringify(project.settings) !== JSON.stringify(savedProject.settings) ||
+    JSON.stringify(project.positions) !== JSON.stringify(savedProject.positions)
   const layout = useMemo(() => getSequentialLayout(settings), [settings])
-  const safeSheet = Math.min(sheetIndex, Math.max(0, layout.sheetCount - 1))
-  const slots = useMemo(
-    () => (layout.errors.length ? [] : getNumberSlots(settings, safeSheet, side)),
-    [settings, safeSheet, side, layout.errors.length]
-  )
+  const numbers = project.positions.filter((p) => p.kind !== 'text')
   const errors = [
     ...layout.errors,
     ...(!project.front ? ['Add your front design to export.'] : []),
@@ -156,20 +181,23 @@ export function SequentialNumberPage({
       ? ['Add a back design or choose a blank back.']
       : []),
     ...(!project.positions.length ? ['Add at least one number position.'] : []),
-    ...project.positions.flatMap((position, index) =>
-      !Number.isFinite(position.fontSizePt) ||
-      position.fontSizePt < 4 ||
-      position.fontSizePt > 200 ||
-      position.xMm < 0 ||
-      position.xMm > settings.ticketWidthMm ||
-      position.yMm < 0 ||
-      position.yMm > settings.ticketHeightMm
-        ? [`Position ${index + 1}: use a 4–200 pt font and coordinates inside the item.`]
+    ...project.positions.flatMap((pos, i) => {
+      const problem = positionProblem(pos, settings)
+      return problem
+        ? [`${t(pos.kind === 'text' ? 'Fixed text' : 'Number')} ${i + 1} · ${t(problem)}`]
         : []
-    )
+    })
   ]
-  const patchSettings = (patch: Partial<SequentialSettings>): void =>
-    setProject((p) => ({ ...p, settings: { ...p.settings, ...patch } }))
+  const patchSettings = (patch: Partial<SequentialSettings>): void => {
+    setProject((p) => {
+      const next = { ...p, settings: { ...p.settings, ...patch } }
+      if ('sheetWidthMm' in patch || 'sheetHeightMm' in patch || 'marginMm' in patch)
+        return fitSheet(next)
+      return next
+    })
+  }
+  const resize = (axis: 'width' | 'height', value: number) =>
+    setProject((p) => changeTicketDimension(p, axis, value))
   const patchPosition = (id: string, patch: Partial<NumberPosition>): void =>
     setProject((p) => ({
       ...p,
@@ -177,6 +205,16 @@ export function SequentialNumberPage({
         position.id === id ? { ...position, ...patch } : position
       )
     }))
+  const addNumber = () => {
+    const id = crypto.randomUUID()
+    const position =
+      numbers.length === 1
+        ? createStubPosition(project, id)
+        : keepInside(createRepeatedNumberPosition(project, selectedPosition, id), settings)
+    setProject((p) => ({ ...p, positions: [...p.positions, position] }))
+    setSelectedPosition(id)
+    setWorkspaceTab('design')
+  }
   const snapshot = useCallback(
     () => createSequentialProjectFile(project, metadata ?? undefined),
     [project, metadata]
@@ -203,7 +241,7 @@ export function SequentialNumberPage({
           throw new Error(result.error || 'Could not save project.')
         setFilePath(result.filePath)
         setMetadata(file.metadata)
-        setSavedKey(stateKey)
+        setSavedProject(project)
         setMessage('Project saved.')
         return true
       } catch (error) {
@@ -213,7 +251,7 @@ export function SequentialNumberPage({
         setBusy(false)
       }
     },
-    [snapshot, filePath, project.name, stateKey]
+    [snapshot, filePath, project]
   )
   useEffect(() => {
     onProjectSessionChange({
@@ -262,19 +300,15 @@ export function SequentialNumberPage({
     try {
       const artwork = await loadNumberArtwork(file)
       if (operation !== operationRef.current) return
-      setProject((p) => ({
-        ...p,
-        [target]: artwork,
-        settings:
-          target === 'front' && !p.front
-            ? {
-                ...p.settings,
-                ticketWidthMm: Math.round(artwork.widthMm * 100) / 100,
-                ticketHeightMm: Math.round(artwork.heightMm * 100) / 100
-              }
-            : p.settings
-      }))
-      setMessage(`Loaded ${artwork.name}. Check the finished item size below.`)
+      if (target === 'front') {
+        const next = setFrontArtwork(project, artwork)
+        setProject(next)
+        setSelectedPosition(next.positions[0]?.id ?? '')
+        setSheetIndex(0)
+        setSide('front')
+        setWorkspaceTab('sheet')
+      } else setProject((p) => ({ ...p, back: artwork }))
+      setMessage(null)
     } catch (error) {
       if (operation === operationRef.current) setMessage(errorText(error))
     } finally {
@@ -294,7 +328,9 @@ export function SequentialNumberPage({
     try {
       const changed = await changeNumberArtworkPage(artwork, page)
       if (operation !== operationRef.current) return
-      setProject((p) => ({ ...p, [target]: changed }))
+      setProject((p) =>
+        target === 'front' ? setFrontArtwork(p, changed) : { ...p, back: changed }
+      )
     } catch (error) {
       if (operation === operationRef.current) setMessage(errorText(error))
     } finally {
@@ -378,7 +414,9 @@ export function SequentialNumberPage({
               {artwork?.name ?? t(target === 'front' ? 'Import artwork' : 'Import back design')}
             </span>
             <span className="text-xs text-muted-foreground">
-              {t('Choose PDF, PNG or JPEG files.')}
+              {artwork?.rasterReduced
+                ? t('Large image resized for printing.')
+                : t('Choose PDF, PNG or JPEG files.')}
             </span>
           </span>
           <input
@@ -465,7 +503,8 @@ export function SequentialNumberPage({
               if (!(await onConfirmUnsavedChanges('new-project'))) return
               const fresh = createDefaultSequentialProject()
               setProject(fresh)
-              setSavedKey(JSON.stringify(fresh))
+              setWorkspaceTab('sheet')
+              setSavedProject(fresh)
               setFilePath(null)
               setMetadata(createSequentialProjectFile(fresh).metadata)
               setSelectedPosition(fresh.positions[0]?.id ?? '')
@@ -491,22 +530,15 @@ export function SequentialNumberPage({
             label={t('Numbering settings')}
             advanced={
               <>
-                <Card title="Margins &amp; cutting marks">
-                  <div className="grid grid-cols-2 gap-3">
-                    {' '}
-                    <Numeric
-                      label={t('Sheet margin (mm)')}
-                      value={settings.marginMm}
-                      step={0.1}
-                      onChange={(v) => patchSettings({ marginMm: v })}
-                    />
+                <Card title="Cutting marks">
+                  <div className="grid gap-3">
                     <label className="flex items-center gap-2 text-sm">
                       <input
                         type="checkbox"
                         checked={settings.cropMarks}
                         onChange={(e) => patchSettings({ cropMarks: e.target.checked })}
                       />
-                      Corner crop marks (outside tickets)
+                      {t('Corner crop marks (outside tickets)')}
                     </label>
                     <label className="flex items-center gap-2 text-sm">
                       <input
@@ -514,7 +546,7 @@ export function SequentialNumberPage({
                         checked={settings.gutterCutLines ?? false}
                         onChange={(e) => patchSettings({ gutterCutLines: e.target.checked })}
                       />
-                      Cutting lines on first page only (0.25 pt)
+                      {t('Cutting lines on first page only (0.25 pt)')}
                     </label>
                     {settings.gutterCutLines && (
                       <Field label="Cutting-line color">
@@ -523,10 +555,7 @@ export function SequentialNumberPage({
                           value={settings.cuttingLineColor ?? '#000000'}
                           onCommit={(color) => patchSettings({ cuttingLineColor: color })}
                         />
-                        <span>
-                          First PDF page only. Lines stay in the center of the gaps. Minimum gap:
-                          0.1 mm.
-                        </span>
+                        <span>{t('Lines run through the center of gaps of at least 0.1 mm.')}</span>
                       </Field>
                     )}
                   </div>
@@ -650,13 +679,17 @@ export function SequentialNumberPage({
                 <Numeric
                   label={t('Sheet width (mm)')}
                   value={settings.sheetWidthMm}
-                  min={1}
+                  min={10}
+                  max={2000}
+                  commitOnBlur
                   onChange={(v) => patchSettings({ sheetPreset: 'custom', sheetWidthMm: v })}
                 />
                 <Numeric
                   label={t('Sheet height (mm)')}
                   value={settings.sheetHeightMm}
-                  min={1}
+                  min={10}
+                  max={2000}
+                  commitOnBlur
                   onChange={(v) => patchSettings({ sheetPreset: 'custom', sheetHeightMm: v })}
                 />
               </div>
@@ -676,17 +709,47 @@ export function SequentialNumberPage({
               <div className="grid grid-cols-2 gap-3">
                 <Numeric
                   label={t('Item width (mm)')}
-                  value={settings.ticketWidthMm}
+                  value={+settings.ticketWidthMm.toFixed(3)}
                   min={1}
                   step={0.1}
-                  onChange={(v) => patchSettings({ ticketWidthMm: v })}
+                  commitOnBlur
+                  onChange={(v) => resize('width', v)}
                 />
                 <Numeric
                   label={t('Item height (mm)')}
-                  value={settings.ticketHeightMm}
+                  value={+settings.ticketHeightMm.toFixed(3)}
                   min={1}
                   step={0.1}
-                  onChange={(v) => patchSettings({ ticketHeightMm: v })}
+                  commitOnBlur
+                  onChange={(v) => resize('height', v)}
+                />
+                <div className="col-span-2 space-y-1">
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={settings.lockAspectRatio !== false}
+                      onChange={(e) => {
+                        const locked = e.target.checked
+                        setProject((p) => setAspectLock(p, locked))
+                      }}
+                    />
+                    {t('Lock aspect ratio')}
+                  </label>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {t(
+                      settings.lockAspectRatio === false
+                        ? 'The artwork stretches to fill both dimensions.'
+                        : 'Unlock to set width and height separately.'
+                    )}
+                  </p>
+                </div>
+                <Numeric
+                  label={t('Sheet margin (mm)')}
+                  value={settings.marginMm}
+                  step={0.1}
+                  commitOnBlur
+                  max={1000}
+                  onChange={(v) => patchSettings({ marginMm: v })}
                 />
                 <Numeric
                   label={t('Gap between items (mm)')}
@@ -695,10 +758,15 @@ export function SequentialNumberPage({
                   onChange={(v) => patchSettings({ gapMm: v })}
                 />
               </div>
-              <p className="text-xs text-muted-foreground">
-                Artwork fits inside the finished item size without stretching. Image sizes start at
-                300 DPI; confirm the finished dimensions.
-              </p>
+              {project.front && (
+                <p className="text-xs text-muted-foreground">
+                  {t('Original size')} ·{' '}
+                  <bdi>
+                    {+project.front.widthMm.toFixed(2)} × {+project.front.heightMm.toFixed(2)} mm
+                  </bdi>
+                  {project.front.kind !== 'pdf' && ' (300 DPI)'}
+                </p>
+              )}
             </Card>
             <Card step="3" title={t('Number sequence')}>
               <div className="grid grid-cols-2 gap-3">
@@ -706,7 +774,10 @@ export function SequentialNumberPage({
                   <input
                     className={inputClass}
                     inputMode="numeric"
-                    value={String(settings.startNumber).padStart(settings.digits, '0')}
+                    value={String(settings.startNumber).padStart(
+                      Math.min(settings.digits, 12),
+                      '0'
+                    )}
                     onChange={(e) => {
                       const value = e.target.value
                       if (/^\d{0,12}$/.test(value))
@@ -729,59 +800,26 @@ export function SequentialNumberPage({
                 <span className="px-2 text-muted-foreground">→</span>{' '}
                 {formatSequenceNumber(settings, Math.max(0, settings.quantity - 1))}
               </div>
-            </Card>
-            <Card step="4" title={t('Choose how you will collect the numbers')}>
-              <div className="grid gap-2">
-                {(
-                  [
-                    {
-                      id: 'sheet',
-                      title: 'Across each sheet',
-                      subtitle: 'Read left to right, then the next row.',
-                      numbers: [1, 2, 3, 4]
-                    },
-                    {
-                      id: 'stack',
-                      title: 'Cut & stack',
-                      subtitle: 'Next number on the next physical sheet.',
-                      numbers: [1, 4, 7, 10]
-                    }
-                  ] as const
-                ).map((choice) => (
-                  <button
-                    key={choice.id}
-                    type="button"
-                    disabled={busy}
-                    aria-pressed={settings.order === choice.id}
-                    className={`rounded-[var(--ui-radius-md)] border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${settings.order === choice.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40'}`}
-                    onClick={() => patchSettings({ order: choice.id })}
+              <div className="grid grid-cols-2 gap-2">
+                {(['stack', 'sheet'] as const).map((order) => (
+                  <Button
+                    key={order}
+                    variant={settings.order === order ? 'selected' : 'outline'}
+                    className="h-auto min-h-9 whitespace-normal px-1 text-xs"
+                    aria-pressed={settings.order === order}
+                    onClick={() => patchSettings({ order })}
                   >
-                    <div className="mb-2 flex items-center gap-2">
-                      <div
-                        aria-hidden="true"
-                        className="grid w-16 shrink-0 grid-cols-2 gap-1 rounded-md border bg-background p-1.5"
-                      >
-                        {choice.numbers.map((n) => (
-                          <span
-                            key={n}
-                            className="rounded border bg-muted/50 text-center text-xs leading-6"
-                          >
-                            {n}
-                          </span>
-                        ))}
-                      </div>
-                      <span className="font-semibold">{t(choice.title)}</span>
-                    </div>
-                    <p className="text-xs leading-5 text-muted-foreground">{t(choice.subtitle)}</p>
-                  </button>
+                    {t(order === 'stack' ? 'Cut & stack' : 'Across each sheet')}
+                  </Button>
                 ))}
               </div>
-              <p className="rounded-lg bg-muted/50 p-3 text-xs leading-5">
-                {settings.order === 'stack'
-                  ? 'Keep physical sheets in ascending order, with sheet 1 on top. Cut the stack, then collect piles from left to right, top to bottom. Each pile continues where the previous one ends.'
-                  : 'Numbers continue across the front of each sheet, from left to right and top to bottom.'}
-                {settings.backMode !== 'none' &&
-                  ' Back pages never consume a number: PDF pages 1–2 are sheet 1 front/back, pages 3–4 are sheet 2 front/back.'}
+              <p className="text-xs leading-5 text-muted-foreground">
+                {t(
+                  settings.order === 'stack'
+                    ? 'Keep sheet 1 on top. Cut all sheets together, then collect piles from left to right, top to bottom.'
+                    : 'Read left to right, then the next row.'
+                )}
+                {settings.backMode !== 'none' && ' ' + t('Back pages never consume a number.')}
               </p>
             </Card>
           </ToolSettingsTabs>
@@ -805,12 +843,45 @@ export function SequentialNumberPage({
               aria-pressed={workspaceTab === 'design'}
               onClick={() => setWorkspaceTab('design')}
             >
-              {t('Numbers & fixed text')}
+              {t('Place numbers')}
             </Button>
+            {workspaceTab === 'sheet' && project.front && numbers.length === 1 && (
+              <Button
+                type="button"
+                className="ms-auto"
+                variant="outline"
+                size="sm"
+                disabled={busy || project.positions.length >= 20}
+                onClick={addNumber}
+              >
+                <Plus />
+                {t('Add stub number')}
+              </Button>
+            )}
           </div>
 
+          {errors.length > 0 && (
+            <ul
+              role="status"
+              className="space-y-1 rounded-[var(--ui-radius-md)] bg-warning p-3 text-xs text-warning-foreground"
+            >
+              {errors.map((error, i) => (
+                <li key={i}>{t(error)}</li>
+              ))}
+            </ul>
+          )}
+          {exporting && (
+            <Button variant="outline" onClick={() => abortRef.current?.abort()}>
+              {t('Cancel PDF preparation')}
+            </Button>
+          )}
           {workspaceTab === 'design' && (
-            <Card step="5" title={t('Place numbers and fixed text')}>
+            <Card title={t('Place numbers and fixed text')}>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'Click on the artwork to place the selected number. Only the text prints, in the same spot on every ticket.'
+                )}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
@@ -818,23 +889,15 @@ export function SequentialNumberPage({
                   size="sm"
                   disabled={busy || project.positions.length >= 20}
                   title={t('All number positions on a ticket use the same sequence number.')}
-                  onClick={() => {
-                    const id = crypto.randomUUID()
-                    setProject((p) => ({
-                      ...p,
-                      positions: [
-                        ...p.positions,
-                        createRepeatedNumberPosition(p, selectedPosition, id)
-                      ]
-                    }))
-                    setSelectedPosition(id)
-                  }}
+                  onClick={addNumber}
                 >
                   <Plus className="size-4" />
                   {t(
-                    project.positions.some((pos) => pos.kind !== 'text')
-                      ? 'Add same number'
-                      : 'Add number'
+                    numbers.length === 1
+                      ? 'Add stub number'
+                      : numbers.length
+                        ? 'Add same number'
+                        : 'Add number'
                   )}
                 </Button>
                 <Button
@@ -935,6 +998,56 @@ export function SequentialNumberPage({
                             />
                           </Field>
                         </div>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={!!pos.box}
+                            onChange={(e) => {
+                              const [r, g, b] = [1, 3, 5].map((i) =>
+                                parseInt(pos.color.slice(i, i + 2), 16)
+                              )
+                              const color =
+                                r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#111827' : '#ffffff'
+                              patchPosition(
+                                pos.id,
+                                keepInside(
+                                  {
+                                    ...pos,
+                                    box: e.target.checked ? { color, paddingMm: 1 } : undefined
+                                  },
+                                  settings
+                                )
+                              )
+                            }}
+                          />
+                          {t('Background box')}
+                        </label>
+                        {pos.box && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <Field label={t('Box color')}>
+                              <NumberColorInput
+                                className={`${inputClass} p-1`}
+                                value={pos.box.color}
+                                onCommit={(color) =>
+                                  patchPosition(pos.id, { box: { ...pos.box!, color } })
+                                }
+                              />
+                            </Field>
+                            <Numeric
+                              label={t('Box padding (mm)')}
+                              value={pos.box.paddingMm}
+                              commitOnBlur
+                              step={0.1}
+                              max={100}
+                              onChange={(paddingMm) =>
+                                patchPosition(
+                                  pos.id,
+                                  keepInside({ ...pos, box: { ...pos.box!, paddingMm } }, settings)
+                                )
+                              }
+                            />
+                          </div>
+                        )}
                         <Field label={t('Text alignment')}>
                           <select
                             className={inputClass}
@@ -950,6 +1063,28 @@ export function SequentialNumberPage({
                             <option value="right">{t('Right')}</option>
                           </select>
                         </Field>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-full"
+                          onClick={() =>
+                            patchPosition(
+                              pos.id,
+                              placeAt(
+                                {
+                                  ...pos,
+                                  rotation: (((pos.rotation ?? 0) + 90) %
+                                    360) as NumberPosition['rotation']
+                                },
+                                settings,
+                                labelCenter(pos, settings)
+                              )
+                            )
+                          }
+                        >
+                          <RotateCw /> {t('Rotate 90°')} · {pos.rotation ?? 0}°
+                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -974,187 +1109,22 @@ export function SequentialNumberPage({
             </Card>
           )}
           {workspaceTab === 'sheet' && (
-            <section className="overflow-hidden ui-glass-panel rounded-[var(--ui-radius-lg)] border">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-                <div>
-                  <h2 className="flex items-center gap-2 font-semibold">
-                    <Layers className="size-4" />
-                    {t('Sheet preview')}
-                  </h2>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span>
-                      <bdi>{layout.capacity}</bdi> {t('items per sheet')}
-                    </span>
-                    <span>
-                      <bdi>{layout.sheetCount}</bdi> {t('physical sheets')}
-                    </span>
-                    <span>
-                      <bdi>{layout.pdfPageCount}</bdi> {t('PDF pages')}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label={t('Previous sheet')}
-                    disabled={safeSheet === 0}
-                    onClick={() => setSheetIndex(safeSheet - 1)}
-                  >
-                    <ChevronLeft className="size-4 rtl:rotate-180" />
-                  </Button>
-                  <span className="text-xs tabular-nums">
-                    {t('Sheet')} {layout.sheetCount ? safeSheet + 1 : 0} / {layout.sheetCount}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label={t('Next sheet')}
-                    disabled={safeSheet >= layout.sheetCount - 1}
-                    onClick={() => setSheetIndex(safeSheet + 1)}
-                  >
-                    <ChevronRight className="size-4 rtl:rotate-180" />
-                  </Button>
-                </div>
-              </div>
-              <div className="flex items-center justify-between px-5 pt-4">
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant={side === 'front' ? 'selected' : 'outline'}
-                    aria-pressed={side === 'front'}
-                    onClick={() => setSide('front')}
-                  >
-                    {t('Front')}
-                  </Button>
-                  {settings.backMode !== 'none' && (
-                    <Button
-                      size="sm"
-                      variant={side === 'back' ? 'selected' : 'outline'}
-                      aria-pressed={side === 'back'}
-                      onClick={() => setSide('back')}
-                    >
-                      {t('Back')}
-                    </Button>
-                  )}
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {t('PDF page')}{' '}
-                  {safeSheet * (settings.backMode === 'none' ? 1 : 2) + (side === 'back' ? 2 : 1)}
-                </span>
-              </div>
-              <div className="m-4 flex max-h-[calc(100vh-360px)] min-h-80 justify-center overflow-auto rounded-[14px] bg-muted/50 p-4">
-                <svg
-                  role="img"
-                  aria-label={`${t(side === 'front' ? 'Front' : 'Back')}, ${t('Sheet')} ${safeSheet + 1}`}
-                  viewBox={`0 0 ${Math.max(1, settings.sheetWidthMm)} ${Math.max(1, settings.sheetHeightMm)}`}
-                  className="h-auto max-w-full shrink-0 bg-white shadow-sm"
-                  style={{
-                    width: `${(550 * Math.max(1, settings.sheetWidthMm)) / Math.max(1, settings.sheetHeightMm)}px`,
-                    aspectRatio: `${Math.max(1, settings.sheetWidthMm)} / ${Math.max(1, settings.sheetHeightMm)}`
-                  }}
-                >
-                  {(side === 'back' && settings.backMode === 'blank' ? [] : slots).map((slot) => (
-                    <g key={slot.slotIndex}>
-                      <rect
-                        x={slot.xMm}
-                        y={slot.yMm}
-                        width={settings.ticketWidthMm}
-                        height={settings.ticketHeightMm}
-                        fill="white"
-                        stroke="#cbd5e1"
-                        strokeWidth="0.15"
-                      />
-                      {slot.sequenceIndex !== null && (
-                        <>
-                          {(side === 'front'
-                            ? project.front
-                            : settings.backMode === 'artwork'
-                              ? project.back
-                              : null
-                          )?.previewDataUrl && (
-                            <image
-                              href={
-                                (side === 'front' ? project.front : project.back)!.previewDataUrl
-                              }
-                              x={slot.xMm}
-                              y={slot.yMm}
-                              width={settings.ticketWidthMm}
-                              height={settings.ticketHeightMm}
-                              preserveAspectRatio="xMidYMid meet"
-                            />
-                          )}
-                          {(side === 'front' ||
-                            (settings.backMode === 'artwork' && settings.numberBack)) &&
-                            project.positions.map((pos) => (
-                              <text
-                                key={pos.id}
-                                x={slot.xMm + pos.xMm}
-                                y={slot.yMm + pos.yMm + ((pos.fontSizePt * 25.4) / 72) * 0.718}
-                                textAnchor={
-                                  pos.align === 'center'
-                                    ? 'middle'
-                                    : pos.align === 'right'
-                                      ? 'end'
-                                      : 'start'
-                                }
-                                fontFamily="Helvetica, Arial, sans-serif"
-                                fontSize={(pos.fontSizePt * 25.4) / 72}
-                                fill={pos.color}
-                              >
-                                {positionLabel(pos, slot.label ?? '')}
-                              </text>
-                            ))}
-                        </>
-                      )}
-                    </g>
-                  ))}
-                  {safeSheet === 0 &&
-                    side === 'front' &&
-                    getGutterCutLines(settings, slots).map((line, index) => (
-                      <line
-                        key={`gutter-${index}`}
-                        x1={line.x1}
-                        y1={line.y1}
-                        x2={line.x2}
-                        y2={line.y2}
-                        stroke={settings.cuttingLineColor ?? '#000000'}
-                        strokeWidth={GUTTER_LINE_WIDTH_MM}
-                      />
-                    ))}
-                </svg>
-              </div>
-              <p className="px-5 pb-4 text-xs text-muted-foreground">
-                Gray outlines show item positions in this preview. Empty slots remain unprinted.
-              </p>
-              <div className="space-y-3 border-t p-5">
-                {errors.length > 0 && (
-                  <ul className="space-y-1 rounded-[var(--ui-radius-md)] bg-warning p-3 text-xs text-warning-foreground">
-                    {errors.map((error, i) => (
-                      <li key={i}>{error}</li>
-                    ))}
-                  </ul>
-                )}
-                {layout.warnings.length > 0 && (
-                  <ul className="space-y-1 text-xs text-warning-foreground">
-                    {layout.warnings.map((warning, i) => (
-                      <li key={i}>{warning}</li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-muted-foreground">
-                    {t('Print at actual size (100%).')}
-                    {settings.backMode !== 'none' && ` Use duplex ${settings.duplexFlip} printing.`}
-                  </p>
-                  {exporting && (
-                    <Button variant="outline" onClick={() => abortRef.current?.abort()}>
-                      {t('Cancel PDF preparation')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </section>
+            <SheetPreview
+              project={project}
+              sheetIndex={sheetIndex}
+              setSheetIndex={setSheetIndex}
+              side={side}
+              setSide={setSide}
+              busy={busy}
+              onChange={setProject}
+            />
+          )}
+          {layout.warnings.length > 0 && (
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {layout.warnings.map((warning, i) => (
+                <li key={i}>{warning}</li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
