@@ -1,6 +1,6 @@
 {
   "name": "my-printer-app-r-by-maher-tka",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Local-first printer-shop hub desktop app by Maher Tka.",
   "author": "Maher Tka",
   "private": true,
@@ -50,7 +50,7 @@
     "test:preflight": "tsx --tsconfig tsconfig.web.json src/renderer/src/preflight/preflight.test.ts",
     "test:jobs": "tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobWorkflow.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobStorage.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/assistant/assistant.test.ts",
     "test:backup": "tsx --tsconfig tsconfig.web.json src/renderer/src/backup/shopBackup.test.ts",
-    "test:updates": "tsx src/main/app-updater.test.ts",
+    "test:updates": "tsx src/main/app-updater.test.ts && tsx src/main/update-download.test.ts",
     "test:i18n": "tsx --tsconfig tsconfig.web.json src/renderer/src/i18n/language.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/recommendPerformance.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/performanceSettings.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/memoryBudget.test.ts",
     "test:appearance": "tsx --tsconfig tsconfig.web.json src/renderer/src/appearance/theme.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/appearance/theme.session.test.ts && node scripts/verify-glass-contrast.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",

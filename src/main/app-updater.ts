@@ -7,7 +7,6 @@ import {
   downloadRelease,
   verifyDownload,
   launchInstaller,
-  missingCli,
   accessError,
   invalidDownload,
   type Download
@@ -85,8 +84,7 @@ async function installUpdate(): Promise<AppUpdateActionResult> {
     }
     return { ok: true, state: { ...state } }
   } catch (error) {
-    const known =
-      error instanceof Error && [missingCli, accessError, invalidDownload].includes(error.message)
+    const known = error instanceof Error && [accessError, invalidDownload].includes(error.message)
     const message = known
       ? error.message
       : 'Update failed. Check your connection and disk space, then try again.'

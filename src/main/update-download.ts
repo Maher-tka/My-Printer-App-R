@@ -1,34 +1,19 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { copyFile, mkdtemp, rm, rmdir, stat } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { promisify } from 'node:util'
+import { pipeline } from 'node:stream/promises'
 
-const exec = promisify(execFile)
 const repository = 'Maher-tka/My-Printer-App-R'
-export const accessError =
-  'Sign in to GitHub CLI with an account that can access the private App-R repository.'
-export const missingCli = 'Install GitHub CLI and sign in to download private App-R updates.'
+export const accessError = 'GitHub could not provide this release. Try again later.'
 export const invalidDownload = 'Update verification failed. Download the update again.'
 
 export interface Download {
   path: string
   hash: string
   portable?: string
-}
-
-function githubCli(): string {
-  const candidates = [
-    join(process.env.ProgramFiles || 'C:\\Program Files', 'GitHub CLI', 'gh.exe'),
-    join(homedir(), 'scoop', 'apps', 'gh', 'current', 'bin', 'gh.exe'),
-    join(homedir(), 'AppData', 'Local', 'Programs', 'GitHub CLI', 'gh.exe'),
-    join(homedir(), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', 'gh.exe')
-  ]
-  const cli = candidates.find((path) => isAbsolute(path) && existsSync(path))
-  if (!cli) throw Error(missingCli)
-  return cli
 }
 
 export async function verifyDownload(file: string, hash: string): Promise<void> {
@@ -52,27 +37,20 @@ export async function downloadRelease(
   )
     throw Error(invalidDownload)
   const name = `My.Printer.App-R.${portable ? 'Portable' : 'Setup'}.${version}.exe`
-  const cli = githubCli()
-  const options = {
-    windowsHide: true,
-    cwd: tmpdir(),
-    env: {
-      ...process.env,
-      GH_PROMPT_DISABLED: '1',
-      GH_NO_UPDATE_NOTIFIER: '1',
-      GH_HOST: 'github.com'
-    }
-  }
   const tag = 'v' + version
-  const { stdout } = await exec(
-    cli,
-    ['api', '--hostname', 'github.com', `repos/${repository}/releases/tags/${tag}`],
-    { ...options, timeout: 30000 }
-  ).catch((error) => {
-    if (/404|403|401|auth login/i.test(error.stderr || '')) throw Error(accessError)
-    throw Error('Could not read the release.')
-  })
-  const release = JSON.parse(stdout)
+  const metadata = await fetch(
+    'https://api.github.com/repos/' + repository + '/releases/tags/' + tag,
+    {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'My-Printer-App-R' },
+      signal: AbortSignal.timeout(30000)
+    }
+  )
+  if (!metadata.ok) throw Error(accessError)
+  const release = (await metadata.json()) as {
+    tag_name: string
+    draft: boolean
+    assets?: { name: string; size: number; state: string; digest: string }[]
+  }
   const asset = release.assets?.find((entry: { name: string }) => entry.name === name)
   if (
     release.tag_name !== tag ||
@@ -87,33 +65,35 @@ export async function downloadRelease(
   const folder = await mkdtemp(join(tmpdir(), 'AppR-update-'))
   const path = join(folder, name)
   let last = 0
-  const timer = setInterval(() => {
-    void stat(path)
-      .then(({ size }) => {
-        const value = Math.min(99, Math.floor((100 * size) / asset.size))
-        if (value > last) {
-          last = value
-          progress(value)
-        }
-      })
-      .catch(() => {})
-  }, 500)
   try {
-    await exec(
-      cli,
-      [
-        'release',
-        'download',
-        tag,
-        '--repo',
-        'github.com/' + repository,
-        '--pattern',
-        name,
-        '--output',
-        path
-      ],
-      { ...options, timeout: 30 * 60_000 }
+    const signal = AbortSignal.timeout(30 * 60_000)
+    const response = await fetch(
+      'https://github.com/' + repository + '/releases/download/' + tag + '/' + name,
+      { signal }
     )
+    if (!response.ok || !response.body) throw Error(accessError)
+    const reader = response.body.getReader()
+    const expected = asset.size
+    async function* chunks() {
+      let received = 0
+      try {
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) break
+          received += value.byteLength
+          if (received > expected) throw Error(invalidDownload)
+          const percent = Math.min(99, Math.floor((received * 100) / expected))
+          if (percent > last) {
+            last = percent
+            progress(percent)
+          }
+          yield value
+        }
+      } finally {
+        await reader.cancel().catch(() => {})
+      }
+    }
+    await pipeline(chunks(), createWriteStream(path, { flags: 'wx' }), { signal })
     if ((await stat(path)).size !== asset.size) throw Error(invalidDownload)
     await verifyDownload(path, hash)
     return { path, hash, portable }
@@ -121,8 +101,6 @@ export async function downloadRelease(
     await rm(path, { force: true }).catch(() => {})
     await rmdir(folder).catch(() => {})
     throw error
-  } finally {
-    clearInterval(timer)
   }
 }
 

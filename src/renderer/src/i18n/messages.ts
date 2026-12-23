@@ -2446,13 +2446,9 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Échec de la vérification. Téléchargez à nouveau la mise à jour.',
     ar: 'تعذّر التحقّق. نزّل التحديث مجددًا.'
   },
-  'Install GitHub CLI and sign in to download private App-R updates.': {
-    fr: 'Installez GitHub CLI et connectez-vous pour télécharger les mises à jour privées d’App-R.',
-    ar: 'ثبّت GitHub CLI وسجّل الدخول لتنزيل تحديثات App-R الخاصة.'
-  },
-  'Sign in to GitHub CLI with an account that can access the private App-R repository.': {
-    fr: 'Connectez-vous à GitHub CLI avec un compte autorisé à accéder au dépôt privé App-R.',
-    ar: 'سجّل الدخول إلى GitHub CLI بحساب يملك صلاحية الوصول إلى مستودع App-R الخاص.'
+  'GitHub could not provide this release. Try again later.': {
+    fr: 'GitHub ne peut pas fournir cette version. Réessayez plus tard.',
+    ar: 'تعذر تنزيل هذا الإصدار من GitHub. أعد المحاولة لاحقًا.'
   },
   'Updates are checked automatically on launch.': {
     fr: 'Les mises à jour sont vérifiées automatiquement au démarrage.',
