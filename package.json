@@ -1,6 +1,6 @@
 {
   "name": "my-printer-app-r-by-maher-tka",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "description": "Local-first printer-shop hub desktop app by Maher Tka.",
   "author": "Maher Tka",
   "private": true,
@@ -48,7 +48,7 @@
     "test:hardcover": "tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/coverCalculations.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/spineTextLayout.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/spineDetection.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/hardcoverQuote.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/hardcoverExport.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/hardcoverSourcePdf.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/tools/hardcover-cover/lib/pdfDrop.test.ts",
     "samples:inspect": "tsx scripts/inspect-production-samples.ts",
     "test:preflight": "tsx --tsconfig tsconfig.web.json src/renderer/src/preflight/preflight.test.ts",
-    "test:jobs": "tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobWorkflow.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobStorage.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/assistant/assistant.test.ts",
+    "test:jobs": "tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobWorkflow.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/jobs/jobStorage.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/assistant/assistant.test.ts && tsx --tsconfig tsconfig.web.json scripts/workshop-folder.test.ts",
     "test:backup": "tsx --tsconfig tsconfig.web.json src/renderer/src/backup/shopBackup.test.ts",
     "test:updates": "tsx src/main/app-updater.test.ts && tsx src/main/update-download.test.ts",
     "test:i18n": "tsx --tsconfig tsconfig.web.json src/renderer/src/i18n/language.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/recommendPerformance.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/performanceSettings.test.ts && tsx --tsconfig tsconfig.web.json src/renderer/src/performance/memoryBudget.test.ts",

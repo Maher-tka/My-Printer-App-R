@@ -15,13 +15,14 @@ import { CustomerDatabase } from '@/customers/CustomerDatabase'
 import { findCustomerJobs } from '@/assistant/taskMatching'
 import { useCustomerStore } from '@/customers/useCustomerStore'
 import { calculateJobQuote } from './jobQuote'
+import { bookQuote } from './bookPricing'
 export { calculateJobQuote } from './jobQuote'
 import { JobBoard } from './JobBoard'
 import { JobCalendar } from './JobCalendar'
 import { JobEditorPanel } from './JobEditorPanel'
 import { JobList } from './JobList'
 import { JobsWorkspaceHeader, type JobsView } from './JobsWorkspaceHeader'
-import { getDeadlineState, statusLabel } from './jobWorkflow'
+import { createEmptyJob, getDeadlineState, statusLabel } from './jobWorkflow'
 import { useJobStore } from './useJobStore'
 import type { JobOpenRequest, JobQuote, PrinterJob, PrinterJobStatus } from './jobTypes'
 
@@ -83,15 +84,37 @@ export function JobsPage({ openRequest }: { openRequest?: JobOpenRequest | null 
     return matching.filter((job) => status === 'all' || job.status === status)
   }, [deferredQuery, jobs, status])
 
-  const quote = calculateJobQuote(draft.quote)
+  const quote = draft.quote
   const overdueCount = jobs.filter((job) => getDeadlineState(job) === 'overdue').length
   const dueTodayCount = jobs.filter((job) => getDeadlineState(job) === 'today').length
 
   const updateQuote = (key: keyof JobQuote, value: number): void => {
-    setDraft((current) => ({
-      ...current,
-      quote: calculateJobQuote({ ...current.quote, [key]: value })
-    }))
+    setDraft((current) => {
+      const next = { ...current.quote, [key]: value }
+      const pricing = current.bookPricing
+      if (pricing && (key === 'quantity' || key === 'depositPaid')) {
+        return {
+          ...current,
+          quote: bookQuote(
+            pricing,
+            Math.max(1, Math.floor(next.quantity)),
+            Math.max(0, next.depositPaid)
+          )
+        }
+      }
+      if (key === 'depositPaid') {
+        const depositPaid = Math.max(0, value)
+        return {
+          ...current,
+          quote: {
+            ...next,
+            depositPaid,
+            remainingAmount: Math.max(0, next.finalPrice - depositPaid)
+          }
+        }
+      }
+      return { ...current, bookPricing: undefined, quote: calculateJobQuote(next) }
+    })
   }
 
   const saveDraft = (): void => {
@@ -126,6 +149,8 @@ export function JobsPage({ openRequest }: { openRequest?: JobOpenRequest | null 
     const nextTitle = draft.jobTitle.trim()
     saveJob({
       ...draft,
+      bookPricing:
+        draft.tool === 'hardcover' || draft.tool === 'softcover' ? draft.bookPricing : undefined,
       customerId,
       quote,
       customerName: draft.customerName.trim(),
@@ -282,36 +307,6 @@ export function JobsPage({ openRequest }: { openRequest?: JobOpenRequest | null 
       </div>
     </div>
   )
-}
-
-function createEmptyJob(): PrinterJob {
-  const now = new Date().toISOString()
-  return {
-    id: `job-${crypto.randomUUID()}`,
-    tool: 'booklet',
-    customerName: '',
-    phoneNumber: '',
-    jobTitle: '',
-    createdAt: now,
-    updatedAt: now,
-    status: 'draft',
-    notes: '',
-    exportPaths: [],
-    quote: calculateJobQuote({
-      materialCost: 0,
-      printCost: 0,
-      finishingCost: 0,
-      designCost: 0,
-      cuttingCost: 0,
-      bindingCost: 0,
-      designFee: 0,
-      quantity: 1,
-      discount: 0,
-      finalPrice: 0,
-      depositPaid: 0,
-      remainingAmount: 0
-    })
-  }
 }
 
 async function copyQuote(

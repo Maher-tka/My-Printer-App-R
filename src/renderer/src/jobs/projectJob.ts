@@ -6,7 +6,15 @@ export function createProjectPrinterJob(input: {
   title: string
   filePath: string
   createdAt: string
+  existing?: PrinterJob
 }): PrinterJob {
+  if (input.existing) {
+    return {
+      ...input.existing,
+      localProjectPath: input.filePath,
+      updatedAt: new Date().toISOString()
+    }
+  }
   return {
     id: input.id,
     tool: input.tool,
@@ -16,7 +24,7 @@ export function createProjectPrinterJob(input: {
     createdAt: input.createdAt,
     updatedAt: new Date().toISOString(),
     status: 'draft',
-    notes: 'Created from a saved project. Add customer, deadline, and quote in Shop Jobs.',
+    notes: '',
     localProjectPath: input.filePath,
     exportPaths: [],
     quote: {

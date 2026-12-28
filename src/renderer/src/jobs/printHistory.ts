@@ -1,9 +1,9 @@
-import type { PrinterJob, PrinterJobTool, PrintHistoryEntry } from './jobTypes'
+import type { PrinterJob, PrintHistoryEntry } from './jobTypes'
 
 export function createPrintedJob(input: {
   existingJob?: PrinterJob
   projectId?: string
-  tool: PrinterJobTool
+  tool: PrintHistoryEntry['module']
   jobName: string
   pdfName: string
   pdfPath?: string

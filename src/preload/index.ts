@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { BookFolder } from '../shared/book-folder.js'
+import type { WorkshopAction, WorkshopTask } from '../shared/workshop-tasks.js'
 import { createOutputAutosave } from './output-autosave.js'
 import type {
   AccountMutationResult,
@@ -209,6 +211,23 @@ contextBridge.exposeInMainWorld('printerApp', {
     ipcRenderer.invoke('projects:close-after-save', saved),
   listRecentProjects: () => ipcRenderer.invoke('projects:list-recent'),
   selectOutputFolder: () => ipcRenderer.invoke('booklet:select-output-folder'),
+  bookFolders: {
+    choose: () => ipcRenderer.invoke('books:choose'),
+    open: (folder: BookFolder) => ipcRenderer.invoke('books:open', folder),
+    addFiles: (folder: BookFolder) => ipcRenderer.invoke('books:add', folder),
+    rename: (folder: BookFolder) => ipcRenderer.invoke('books:rename', folder),
+    onBook: (callback: (folder: BookFolder) => void) => {
+      const next = async () => {
+        let folder: BookFolder | null
+        while ((folder = await ipcRenderer.invoke('books:next'))) callback(folder)
+      }
+      ipcRenderer.on('books:pending', next)
+      if (process.platform === 'win32') void next()
+      return () => ipcRenderer.removeListener('books:pending', next)
+    }
+  },
+  syncWorkshop: (action: WorkshopAction, tasks: WorkshopTask[]) =>
+    ipcRenderer.invoke('workshop:sync', action, tasks),
   writeFilesToFolder: async (
     folderPath: string,
     files: Array<{ fileName: string; bytes: Uint8Array }>

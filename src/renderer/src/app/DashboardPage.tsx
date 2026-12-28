@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   ChevronDown,
@@ -10,6 +10,8 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '@/i18n/useLanguage'
 import { ActiveProduction } from '@/app/dashboard/ProductionOverview'
+import { WorkshopTasks } from '@/app/dashboard/WorkshopTasks'
+import { localDateKey } from '@/jobs/jobWorkflow'
 import { RecentFiles } from '@/app/dashboard/RecentFiles'
 import { ToolIllustration } from '@/app/dashboard/ToolIllustration'
 import { TaskFinder } from '@/assistant/ProductionTaskFinder'
@@ -46,7 +48,17 @@ export function DashboardPage({
   fileDropBusy
 }: DashboardPageProps): JSX.Element {
   const { t } = useLanguage()
-  const { jobs } = useJobStore()
+  const { jobs, saveJob } = useJobStore()
+  const [today, setToday] = useState(() => localDateKey(new Date()))
+  useEffect(() => {
+    const update = (): void => setToday(localDateKey(new Date()))
+    const timer = window.setInterval(update, 30_000)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', update)
+    }
+  }, [])
   const { dragRoute, dropProps } = useToolDropTargets({ onDropToolFiles, fileDropBusy })
   const pdfInputRef = useRef<HTMLInputElement>(null)
   const tools = workspaces.map((tool) => ({
@@ -116,6 +128,17 @@ export function DashboardPage({
             })}
           </div>
         </section>
+        <WorkshopTasks
+          jobs={jobs}
+          today={today}
+          onSave={saveJob}
+          onOpenJob={onOpenJob}
+          onOpenBook={(job) =>
+            job.localProjectPath
+              ? void onOpenProject(job.localProjectPath)
+              : onNavigate('hardcover-cover')
+          }
+        />
         <RecentFiles jobs={jobs} onOpenProject={onOpenProject} onNavigate={onNavigate} />
       </div>
       <div className="dashboard-column">
@@ -162,7 +185,12 @@ export function DashboardPage({
           </details>
           <PdfFilePickerInput ref={pdfInputRef} onFilesSelected={onImportBookletPdf} />
         </section>
-        <ActiveProduction jobs={jobs} onOpenJobs={() => onNavigate('jobs')} onOpenJob={onOpenJob} />
+        <ActiveProduction
+          today={today}
+          jobs={jobs}
+          onOpenJobs={() => onNavigate('jobs')}
+          onOpenJob={onOpenJob}
+        />
       </div>
     </div>
   )

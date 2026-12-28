@@ -347,6 +347,13 @@ expectEqual(
 )
 
 const hardcoverState = createDefaultHardcoverProject()
+hardcoverState.setup.interiorPages = 183
+hardcoverState.setup.spinePaper = {
+  doubleSided: false,
+  grammage: 80,
+  stack100Mm: 10.4,
+  bindingMm: 3
+}
 hardcoverState.sourcePdf = {
   fileName: 'memoire.pdf',
   pageCount: 12,
@@ -368,6 +375,12 @@ expectEqual(isPrinterProjectFile(parsedHardcover), true, 'hardcover project vali
 const restoredHardcover = deserializeHardcoverProjectPayload(hardcoverFile.payload)
 expectEqual(restoredHardcover.setup.bookWidthMm, 210, 'hardcover book width restored')
 expectEqual(restoredHardcover.setup.spineWidthMm, 20, 'hardcover spine restored')
+expectEqual(restoredHardcover.setup.interiorPages, 183, 'manual interior count restored')
+expectEqual(
+  restoredHardcover.setup.spinePaper?.stack100Mm,
+  10.4,
+  'measured paper thickness restored'
+)
 expectEqual(restoredHardcover.sourcePdf?.fileName, 'memoire.pdf', 'hardcover PDF metadata saved')
 expectEqual(restoredHardcover.sourcePdf?.bytes, undefined, 'hardcover PDF bytes omitted')
 expectEqual(

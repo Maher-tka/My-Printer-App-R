@@ -1,11 +1,10 @@
 import type { PrinterJob } from './jobTypes'
-import { hasValidOptionalJobFields } from '../../../shared/job-validation'
+import { hasValidOptionalJobFields, JOB_TYPES } from '../../../shared/job-validation'
 
 export const JOB_STORAGE_KEY = 'my-printer-app.jobs.v1'
 export const JOB_STORAGE_EVENT = 'my-printer-app:jobs-changed'
 export const MAX_STORED_JOBS = 1000
 
-const JOB_TOOLS = new Set(['booklet', 'cutter', 'hardcover', 'sequential'])
 const JOB_STATUSES = new Set([
   'draft',
   'waiting-customer-approval',
@@ -33,6 +32,7 @@ export function writeStoredJobs(jobs: PrinterJob[]): void {
 }
 
 export function upsertStoredJob(job: PrinterJob): PrinterJob[] {
+  if (!isPrinterJob(job)) throw new Error('Check the job details before saving.')
   const current = readStoredJobs()
   const next = normalizeStoredJobs([job, ...current.filter((item) => item.id !== job.id)])
   writeStoredJobs(next)
@@ -57,7 +57,7 @@ export function isPrinterJob(value: unknown): value is PrinterJob {
   return Boolean(
     isNonEmptyString(item.id) &&
     isNonEmptyString(item.tool) &&
-    JOB_TOOLS.has(item.tool) &&
+    JOB_TYPES.includes(item.tool) &&
     isNonEmptyString(item.jobTitle) &&
     typeof item.customerName === 'string' &&
     typeof item.phoneNumber === 'string' &&

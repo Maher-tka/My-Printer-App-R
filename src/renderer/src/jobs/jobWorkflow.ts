@@ -1,4 +1,35 @@
+import { calculateJobQuote } from './jobQuote'
 import type { PrinterJob, PrinterJobStatus } from './jobTypes'
+
+export function createEmptyJob(): PrinterJob {
+  const now = new Date().toISOString()
+  return {
+    id: `job-${crypto.randomUUID()}`,
+    tool: 'booklet',
+    customerName: '',
+    phoneNumber: '',
+    jobTitle: '',
+    createdAt: now,
+    updatedAt: now,
+    status: 'draft',
+    notes: '',
+    exportPaths: [],
+    quote: calculateJobQuote({
+      materialCost: 0,
+      printCost: 0,
+      finishingCost: 0,
+      designCost: 0,
+      cuttingCost: 0,
+      bindingCost: 0,
+      designFee: 0,
+      quantity: 1,
+      discount: 0,
+      finalPrice: 0,
+      depositPaid: 0,
+      remainingAmount: 0
+    })
+  }
+}
 
 export const JOB_STATUS_OPTIONS: Array<{ value: PrinterJobStatus; label: string }> = [
   { value: 'draft', label: 'Draft' },

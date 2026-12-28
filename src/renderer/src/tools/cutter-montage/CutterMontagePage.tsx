@@ -89,7 +89,7 @@ export function CutterMontagePage({
   const { t } = useLanguage()
 
   const cutter = useCutterProject(openedProject?.project)
-  const { saveJob } = useJobStore()
+  const { jobs, saveJob } = useJobStore()
   const [projectFilePath, setProjectFilePath] = useState<string | null>(
     openedProject?.filePath ?? null
   )
@@ -386,6 +386,7 @@ export function CutterMontagePage({
         setProjectMetadata(project.metadata)
         saveJob(
           createProjectPrinterJob({
+            existing: jobs.find((item) => item.id === project.metadata.id),
             id: project.metadata.id,
             tool: 'cutter',
             title: project.metadata.jobName,
@@ -403,7 +404,7 @@ export function CutterMontagePage({
         setProjectIsBusy(false)
       }
     },
-    [createProjectSnapshot, projectFilePath, projectStateKey, saveJob]
+    [createProjectSnapshot, jobs, projectFilePath, projectStateKey, saveJob]
   )
 
   const openProject = async (): Promise<void> => {

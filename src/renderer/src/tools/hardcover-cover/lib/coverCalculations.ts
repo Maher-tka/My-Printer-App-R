@@ -57,6 +57,7 @@ export function createSetupFromProductionPreset(
     bookWidthMm: preset.boardWidthMm,
     bookHeightMm: preset.boardHeightMm,
     spineWidthMm: preset.spineWidthMm,
+    spinePaper: preset.spinePaper,
     leftBandWidthMm: preset.leftBandWidthMm,
     rightBandWidthMm: preset.rightBandWidthMm,
     useSameBandWidth: preset.leftBandWidthMm === preset.rightBandWidthMm,
@@ -83,6 +84,7 @@ export function applyProductionPresetToSetup(
     bookWidthMm: preset.boardWidthMm,
     bookHeightMm: preset.boardHeightMm,
     spineWidthMm: preset.spineWidthMm,
+    spinePaper: preset.spinePaper,
     leftBandWidthMm: preset.leftBandWidthMm,
     rightBandWidthMm: preset.rightBandWidthMm,
     useSameBandWidth: preset.leftBandWidthMm === preset.rightBandWidthMm,
@@ -107,6 +109,7 @@ export function createProductionPresetFromSetup(
     boardWidthMm: getBoardWidth(setup),
     boardHeightMm: getBoardHeight(setup),
     spineWidthMm: setup.spineWidthMm,
+    spinePaper: setup.spinePaper,
     leftBandWidthMm: setup.leftBandWidthMm,
     rightBandWidthMm: setup.rightBandWidthMm,
     markLengthMm: setup.markLengthMm,
@@ -277,8 +280,13 @@ function calculateCoverGeometry({
 }
 
 export function applyCoverPreset(current: CoverSetup, preset: CoverSetup['preset']): CoverSetup {
-  if (preset === 'a4') return { ...DEFAULT_A4_COVER_SETUP, unit: current.unit }
-  if (preset === 'a5') return { ...DEFAULT_A5_COVER_SETUP, unit: current.unit }
+  if (preset === 'a4' || preset === 'a5')
+    return {
+      ...(preset === 'a4' ? DEFAULT_A4_COVER_SETUP : DEFAULT_A5_COVER_SETUP),
+      unit: current.unit,
+      interiorPages: current.interiorPages,
+      spinePaper: current.spinePaper
+    }
   return { ...current, preset: 'custom' }
 }
 

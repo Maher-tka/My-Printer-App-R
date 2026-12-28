@@ -1,6 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
 import { mkdir, readFile } from 'node:fs/promises'
 import { realpathSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { WorkshopFolder } from './workshop-folder.js'
+import { registerBookFolders, routeBookFolderLaunch } from './book-folder-ipc.js'
 import { basename, dirname, join } from 'node:path'
 import { exportBuffer, planOutputFiles, writeExportFile, copyExportFile } from './export-files.js'
 import { registerAccountHandlers } from './account.js'
@@ -72,6 +75,7 @@ if (fullBuild) {
   )
 }
 
+const ownsWindow = isFastPrintCommand || process.platform !== 'win32' || routeBookFolderLaunch()
 const rustBookletExport = app.isPackaged || process.env.APP_R_RUST_BOOKLET_EXPORT === '1'
 const rustBookletShadow = isDevelopment && process.env.APP_R_RUST_BOOKLET_SHADOW === '1'
 const rustCutterPreflight = app.isPackaged || process.env.APP_R_RUST_CUTTER_PREFLIGHT === '1'
@@ -158,6 +162,7 @@ function createMainWindow(): void {
   }
 
   attachProjectWindowProtection(mainWindow)
+  if (process.platform === 'win32') registerBookFolders(mainWindow)
   mainWindow.on('page-title-updated', (event) => event.preventDefault())
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -247,6 +252,7 @@ logDevStartup('app.whenReady start')
 app
   .whenReady()
   .then(async () => {
+    if (!ownsWindow) return app.quit()
     logDevStartup('app.whenReady resolved')
     ipcMain.handle('layout:rust-wasm', async (event) => {
       if (
@@ -318,6 +324,32 @@ app
       }
     })
     registerNativeFileHandlers()
+    const workshop = new WorkshopFolder(
+      join(app.getPath('userData'), 'workshop-folder.json'),
+      hostname()
+    )
+    let previousSync = Promise.resolve()
+    ipcMain.handle('workshop:sync', (event, action: unknown, tasks: unknown) => {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner || event.senderFrame !== event.sender.mainFrame)
+        throw new Error('Invalid workshop window')
+      const request = previousSync.then(async () => {
+        if (action === 'disconnect') return workshop.disconnect()
+        if (action === 'connect') {
+          const pick = await dialog.showOpenDialog(owner, {
+            title: 'App-R · Shared workshop folder',
+            properties: ['openDirectory', 'createDirectory']
+          })
+          if (!pick.canceled && pick.filePaths[0]) await workshop.connect(pick.filePaths[0])
+        } else if (action !== 'sync') throw new Error('Unknown workshop operation')
+        return workshop.sync(tasks)
+      })
+      previousSync = request.then(
+        () => {},
+        () => {}
+      )
+      return request
+    })
     registerPdfFileHandlers()
     registerAccountHandlers()
     ipcMain.handle('pdf:office-capabilities', () =>

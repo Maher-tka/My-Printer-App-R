@@ -1,6 +1,7 @@
 import { useLanguage } from '@/i18n/useLanguage'
 import {
   BookOpen,
+  Contact,
   Hash,
   FolderOpen,
   Pencil,
@@ -39,6 +40,8 @@ const toolIcons: Record<PrinterJobTool, ComponentType<{ className?: string }>> =
   booklet: BookOpen,
   cutter: PenLine,
   hardcover: SquareStack,
+  softcover: BookOpen,
+  card: Contact,
   sequential: Hash
 }
 

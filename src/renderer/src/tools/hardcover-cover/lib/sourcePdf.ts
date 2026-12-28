@@ -75,6 +75,24 @@ export function releaseHardcoverPdfSourceRuntime(source: HardcoverPdfSource | un
   if (source.backSource) releaseHardcoverPdfCoverSourceRuntime(source.backSource)
 }
 
+/** Count the combined interior in order without rendering artwork or retaining PDF data. */
+export async function countInteriorPages(files: File[], signal: AbortSignal): Promise<number> {
+  const { loadPdfDocument } = await import('../../booklet-montage/lib/pdfWorker')
+  let total = 0
+  for (const file of files) {
+    signal.throwIfAborted()
+    assertPdfFile(file)
+    const pdf = await loadPdfDocument(new Uint8Array(await file.arrayBuffer()), signal)
+    try {
+      if (!Number.isSafeInteger(pdf.numPages) || pdf.numPages < 1) throw new Error('Empty PDF')
+      total += pdf.numPages
+    } finally {
+      await pdf.destroy()
+    }
+  }
+  return total
+}
+
 export async function importHardcoverPdfSource(file: File): Promise<HardcoverPdfSource> {
   assertPdfFile(file)
 
@@ -192,6 +210,25 @@ export function createHardcoverSeparatePdfSource(
     pagePreviews: frontSource?.pagePreviews,
     frontSource,
     backSource
+  }
+}
+
+/** Keep an existing whole-book PDF as the front when a separate back is added. */
+export function independentFront(source: HardcoverPdfSource): HardcoverPdfCoverSource {
+  const sourceId = createRuntimeSourceId(source.fileName)
+  if (source.bytes) runtimeCoverPdfs.set(sourceId, { bytes: source.bytes })
+  return {
+    sourceId,
+    fileName: source.fileName,
+    filePath: source.filePath,
+    pageCount: source.pageCount,
+    pageNumber: source.frontPageNumber,
+    rotation: source.frontPageRotation,
+    fitMode: source.fitMode,
+    position: source.frontPosition,
+    thumbnailDataUrl: source.thumbnailDataUrl,
+    pagePreviews: source.pagePreviews,
+    pageGeometry: source.frontPageGeometry
   }
 }
 

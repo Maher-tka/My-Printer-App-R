@@ -2,10 +2,48 @@ import assert from 'node:assert/strict'
 import { batchCoverFileName, safeFileName, versionedFileName } from '@/lib/fileNaming'
 import {
   calculateCoverDimensions,
+  createProductionPresetFromSetup,
+  createSetupFromProductionPreset,
   DEFAULT_A4_COVER_SETUP,
   isValidHardcoverPageNumber
 } from './coverCalculations'
 import { mmToPoints, pointsToMm } from './units'
+import {
+  DEFAULT_SPINE_PAPER,
+  estimatedStack100Mm,
+  estimateSpine,
+  sourceBookPages
+} from './spineEstimate'
+
+assert.equal(estimatedStack100Mm(80), 10)
+assert.deepEqual(estimateSpine(200, DEFAULT_SPINE_PAPER), { sheets: 100, blockMm: 10, widthMm: 14 })
+assert.equal(estimateSpine(183, DEFAULT_SPINE_PAPER)?.widthMm, 13.2)
+assert.equal(estimateSpine(183, { ...DEFAULT_SPINE_PAPER, doubleSided: false })?.widthMm, 22.3)
+assert.equal(
+  estimateSpine(200, { ...DEFAULT_SPINE_PAPER, stack100Mm: 10.8, bindingMm: 0 })?.widthMm,
+  10.8
+)
+for (const pages of [-1, 0, 1.5, NaN, Infinity])
+  assert.equal(estimateSpine(pages, DEFAULT_SPINE_PAPER), null)
+assert.equal(estimateSpine(100, { ...DEFAULT_SPINE_PAPER, bindingMm: -1 }), null)
+assert.equal(estimateSpine(100, { ...DEFAULT_SPINE_PAPER, stack100Mm: 0 }), null)
+const paper = { ...DEFAULT_SPINE_PAPER, stack100Mm: 11 }
+const savedPreset = createProductionPresetFromSetup(
+  { ...DEFAULT_A4_COVER_SETUP, spinePaper: paper, interiorPages: 321 },
+  false
+)
+assert.deepEqual(createSetupFromProductionPreset(savedPreset).spinePaper, paper)
+assert.equal(createSetupFromProductionPreset(savedPreset).interiorPages, undefined)
+const source = {
+  pageCount: 200,
+  fileName: 'test.pdf',
+  frontPageNumber: 1,
+  backCoverEnabled: false,
+  fitMode: 'fit' as const
+}
+assert.equal(sourceBookPages(source), 200)
+assert.equal(sourceBookPages({ ...source, pageCount: 2 }), undefined)
+assert.equal(sourceBookPages({ ...source, sourceMode: 'separate' }), undefined)
 
 const a4 = calculateCoverDimensions(DEFAULT_A4_COVER_SETUP)
 assert.equal(a4.fullWidthMm, 500, 'default export sheet width is exactly 500 mm')

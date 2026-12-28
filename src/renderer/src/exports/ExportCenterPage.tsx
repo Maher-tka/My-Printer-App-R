@@ -17,7 +17,7 @@ import { createPrintedJob } from '@/jobs/printHistory'
 import { useJobStore } from '@/jobs/useJobStore'
 import { getPrintResultMessage, printPdfFile } from '@/print/printPdf'
 import type { AppRoute } from '@/types/navigation'
-import type { PrinterJobTool } from '@/jobs/jobTypes'
+import type { PrintHistoryEntry } from '@/jobs/jobTypes'
 import type { ExportHistoryEntry } from '../../../shared/release-types'
 
 export function ExportCenterPage({
@@ -347,7 +347,7 @@ function toolRoute(tool: string): AppRoute {
   return 'booklet-montage'
 }
 
-function exportToolToJobTool(tool: string): PrinterJobTool {
+function exportToolToJobTool(tool: string): PrintHistoryEntry['module'] {
   const value = tool.toLowerCase()
   if (value.includes('cutter')) return 'cutter'
   if (value.includes('sequential')) return 'sequential'

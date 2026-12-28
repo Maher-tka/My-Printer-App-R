@@ -1,4 +1,7 @@
-export type PrinterJobTool = 'booklet' | 'cutter' | 'hardcover' | 'sequential'
+import type { BookPricing, JOB_TYPES, PRINT_MODULES } from '../../../shared/job-validation'
+import type { BackInstruction, BookFolder } from '../../../shared/book-folder'
+
+export type PrinterJobTool = (typeof JOB_TYPES)[number]
 
 export interface JobOpenRequest {
   jobId: string
@@ -40,6 +43,10 @@ export interface PrinterJob {
   updatedAt: string
   status: PrinterJobStatus
   deadline?: string
+  interiorPages?: number
+  bookPricing?: BookPricing
+  bookFolder?: BookFolder
+  backInstruction?: BackInstruction
   notes: string
   localProjectPath?: string
   exportPaths: string[]
@@ -50,7 +57,7 @@ export interface PrinterJob {
 
 export interface PrintHistoryEntry {
   id: string
-  module: PrinterJobTool
+  module: (typeof PRINT_MODULES)[number]
   jobName: string
   printerName?: string
   printedAt: string

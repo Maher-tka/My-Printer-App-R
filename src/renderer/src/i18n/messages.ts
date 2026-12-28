@@ -1355,6 +1355,44 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Largeur du dos',
     ar: 'عرض الكعب'
   },
+  'Spine calculator': { fr: 'Calcul du dos', ar: 'حساب عرض الكعب' },
+  'Interior pages': { fr: 'Pages intérieures', ar: 'الصفحات الداخلية' },
+  'Printing sides': { fr: 'Impression', ar: 'أوجه الطباعة' },
+  'Double-sided': { fr: 'Recto verso', ar: 'وجهان' },
+  'Use source PDF total': { fr: 'Reprendre le total du PDF', ar: 'استخدام عدد صفحات الملف الأصلي' },
+  'PDF total. Subtract any cover pages above.': {
+    fr: 'Total du PDF. Déduisez les pages de couverture du nombre ci-dessus.',
+    ar: 'هذا مجموع صفحات الملف. اطرح منه صفحات الغلاف إن وجدت.'
+  },
+  'Enter the total from Word or multiple files, including blanks and excluding covers.': {
+    fr: 'Saisissez le total du document Word ou des fichiers, pages blanches comprises, hors couverture.',
+    ar: 'أدخل مجموع صفحات مستند Word أو الملفات، بما فيها الصفحات الفارغة وبدون الغلاف.'
+  },
+  'Count interior PDFs': { fr: 'Compter les pages des PDF', ar: 'عدّ صفحات ملفات PDF الداخلية' },
+  'Counting pages…': { fr: 'Comptage des pages…', ar: 'جارٍ عدّ الصفحات…' },
+  'Could not read all PDFs. The page count is unchanged.': {
+    fr: 'Certains PDF sont illisibles. Le nombre de pages reste inchangé.',
+    ar: 'تعذّرت قراءة جميع الملفات. لم يتغير عدد الصفحات.'
+  },
+  'Paper and binding': { fr: 'Papier et reliure', ar: 'الورق والتجليد' },
+  Grammage: { fr: 'Grammage', ar: 'وزن الورق' },
+  '100 sheets': { fr: '100 feuilles', ar: '١٠٠ ورقة' },
+  'Changing grammage resets the estimate. Measure 100 sheets for better accuracy.': {
+    fr: 'Changer le grammage recalcule cette épaisseur. Mesurez 100 feuilles pour plus de précision.',
+    ar: 'تغيير وزن الورق يعيد تقدير السُمك. قِس سُمك ١٠٠ ورقة لتحسين الدقة.'
+  },
+  'Binding allowance': { fr: 'Épaisseur de reliure', ar: 'السُمك الإضافي للتجليد' },
+  'Allow for boards, endpapers and glue. Check against a bound sample.': {
+    fr: 'Prévoyez les cartons, les gardes et la colle. Vérifiez sur un exemplaire relié.',
+    ar: 'احسب سُمك لوحَي الغلاف وورق البطانة والغراء. تحقّق من القياس على نسخة مجلّدة.'
+  },
+  'Estimated spine': { fr: 'Dos estimé', ar: 'عرض الكعب التقديري' },
+  'Use estimate': { fr: 'Appliquer l’estimation', ar: 'اعتماد التقدير' },
+  'Width matches estimate': { fr: 'Largeur conforme au calcul', ar: 'العرض يطابق التقدير' },
+  'Check the page count and paper settings.': {
+    fr: 'Vérifiez le nombre de pages et les réglages du papier.',
+    ar: 'تحقّق من عدد الصفحات وإعدادات الورق.'
+  },
   'Spine editor': {
     fr: 'Éditeur du dos',
     ar: 'محرر الكعب'
@@ -4322,6 +4360,8 @@ export const messages: Record<string, { fr: string; ar: string }> = {
     fr: 'Couverture rigide',
     ar: 'غلاف صلب'
   },
+  Softcover: { fr: 'Couverture souple', ar: 'غلاف مرن' },
+  'Job type': { fr: 'Type de commande', ar: 'نوع الطلب' },
   'Quote and payment': {
     fr: 'Devis et paiement',
     ar: 'عرض السعر والدفع'

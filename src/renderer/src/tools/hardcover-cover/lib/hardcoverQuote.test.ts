@@ -1,5 +1,34 @@
 import assert from 'node:assert/strict'
-import { calculateQuote } from '../hooks/useHardcoverProject'
+import { calculateQuote, createDefaultHardcoverProject } from '../hooks/useHardcoverProject'
+import { hardcoverJob } from './bookJob'
+
+const project = createDefaultHardcoverProject()
+project.setup.interiorPages = 120
+project.job.quote.quantity = 2
+const first = hardcoverJob(project, project, calculateQuote(project.job.quote), 'test', null)
+assert.equal(first.quote.finalPrice, 72)
+const updated = {
+  ...first,
+  customerName: 'Sample',
+  deadline: '2026-12-31',
+  notes: 'Rush',
+  status: 'delivered' as const,
+  quote: { ...first.quote, depositPaid: 10 }
+}
+const again = hardcoverJob(
+  project,
+  project,
+  calculateQuote(project.job.quote),
+  'test',
+  'test.json',
+  updated
+)
+assert.equal(again.quote.remainingAmount, 62)
+assert.equal(again.localProjectPath, 'test.json')
+assert.equal(again.status, 'delivered')
+assert.equal(again.customerName, 'Sample')
+assert.equal(again.deadline, '2026-12-31')
+assert.equal(again.notes, 'Rush')
 
 const direct = calculateQuote({
   materialCost: 100,

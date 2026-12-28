@@ -1,5 +1,5 @@
 import type { ExportHistoryEntry, ShopBackupRendererData } from './release-types.js'
-import { hasValidOptionalJobFields } from './job-validation.js'
+import { hasValidOptionalJobFields, JOB_TYPES } from './job-validation.js'
 
 export const SHOP_BACKUP_SCHEMA = 'com.maher-tka.my-printer-app.shop-backup'
 export const SHOP_BACKUP_VERSION = 1
@@ -68,7 +68,7 @@ function isBackupJob(value: unknown): boolean {
   return Boolean(
     hasValidOptionalJobFields(value) &&
     isBoundedString(value.id, 500, true) &&
-    isOneOf(value.tool, ['booklet', 'cutter', 'hardcover', 'sequential']) &&
+    isOneOf(value.tool, JOB_TYPES) &&
     isBoundedString(value.customerName, 10_000) &&
     isBoundedString(value.phoneNumber, 1000) &&
     isBoundedString(value.jobTitle, 10_000, true) &&

@@ -1,7 +1,16 @@
 import { ActionIcon } from '@/components/ui/action-button'
 import { useLanguage } from '@/i18n/useLanguage'
 import { useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, FileText, Languages, RotateCcw, Ruler, Save, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  Calculator,
+  FileText,
+  Languages,
+  RotateCcw,
+  Ruler,
+  Save,
+  Upload
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ToolSettingsTabs } from '../../shared/ToolSettingsTabs'
@@ -23,6 +32,7 @@ import { formatMeasurement, fromMillimeters, toMillimeters } from '../lib/units'
 import { hasHardcoverPdfCoverSourceBytes, markHardcoverPdfImportTarget } from '../lib/sourcePdf'
 import type { HardcoverPdfDropTarget } from '../lib/pdfDrop'
 import { CoverPdfDropTarget } from './CoverPdfDropTarget'
+import { SpineEstimator } from './SpineEstimator'
 import { PdfPageSelector } from '../../shared/PdfPageSelector'
 
 type CoverSetupPanelSection = 'all' | 'source' | 'measurements'
@@ -234,7 +244,7 @@ export function CoverSetupPanel({
               type="file"
               accept="application/pdf,.pdf"
               onChange={(event) => {
-                void importPdf(event.target.files?.[0])
+                void importPdf(event.target.files?.[0], sourcePdf?.backSource ? 'front' : 'single')
                 event.currentTarget.value = ''
               }}
             />
@@ -250,7 +260,7 @@ export function CoverSetupPanel({
             />
             <div className="flex flex-wrap items-center gap-2">
               <CoverPdfDropTarget
-                target="single"
+                target={sourcePdf?.backSource ? 'front' : 'single'}
                 disabled={busyPdf}
                 onFiles={(files, target) => onDropPdfFiles?.(files, target)}
               >
@@ -520,6 +530,21 @@ export function CoverSetupPanel({
               </div>
             }
           >
+            <PanelBlock icon={<Calculator className="size-4" />} title={t('Spine calculator')}>
+              <SpineEstimator
+                setup={setup}
+                sourcePdf={sourcePdf}
+                busy={busyPdf}
+                onChange={onChange}
+              />
+              <NumberField
+                label={t('Spine width')}
+                value={measure(setup.spineWidthMm)}
+                suffix={unit}
+                step={unit === 'cm' ? 0.01 : 0.1}
+                onChange={(value) => setMeasure('spineWidthMm', value)}
+              />
+            </PanelBlock>
             <PanelBlock icon={<Languages className="size-4" />} title={t('Book direction')}>
               <div className="grid grid-cols-2 gap-2">
                 {(['ltr', 'rtl'] as const).map((direction) => (
@@ -534,16 +559,7 @@ export function CoverSetupPanel({
             </PanelBlock>
 
             <PanelBlock icon={<Ruler className="size-4" />} title={t('Essential measurements')}>
-              <p className="text-xs leading-5 text-muted-foreground">
-                {t('Set the spine first, then confirm the printer sheet size.')}
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <NumberField
-                  label={t('Spine width')}
-                  value={measure(setup.spineWidthMm)}
-                  suffix={unit}
-                  onChange={(value) => setMeasure('spineWidthMm', value)}
-                />
+              <div className="grid grid-cols-2 gap-2">
                 <NumberField
                   label={t('Sheet width')}
                   value={measure(setup.paperWidthMm)}
@@ -860,12 +876,14 @@ function NumberField({
   label,
   value,
   suffix,
+  step,
   disabled = false,
   onChange
 }: {
   label: string
   value: number
   suffix: string
+  step?: number
   disabled?: boolean
   onChange: (value: number) => void
 }): JSX.Element {
@@ -874,12 +892,12 @@ function NumberField({
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
       {t(label)}
-      <span className="flex overflow-hidden rounded-md border bg-background">
+      <span className="flex overflow-hidden rounded-md border bg-background focus-within:border-primary">
         <input
           className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-foreground outline-none disabled:opacity-60"
           type="number"
           min={0}
-          step={suffix === 'cm' ? 0.1 : 1}
+          step={step ?? (suffix === 'cm' ? 0.1 : 1)}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(Number(event.target.value))}

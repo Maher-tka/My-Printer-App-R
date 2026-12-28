@@ -1,5 +1,43 @@
+import { isBookFolder } from './book-folder.js'
+
+export const PRINT_MODULES = ['booklet', 'cutter', 'hardcover', 'sequential'] as const
+export const JOB_TYPES = [...PRINT_MODULES, 'softcover', 'card'] as const
+
+export interface BookPricing {
+  coverRate: number
+  pageRate: number
+  pages: number
+}
+
+export function isBookPricing(value: unknown): value is BookPricing {
+  return (
+    isRecord(value) &&
+    isFiniteNumber(value.coverRate) &&
+    value.coverRate >= 0 &&
+    isFiniteNumber(value.pageRate) &&
+    value.pageRate >= 0 &&
+    isFiniteNumber(value.pages) &&
+    Number.isSafeInteger(value.pages) &&
+    value.pages >= 0
+  )
+}
+
 /** Optional fields still need validation before stored or restored jobs reach the UI. */
 export function hasValidOptionalJobFields(value: Record<string, unknown>): boolean {
+  if (value.bookFolder !== undefined && !isBookFolder(value.bookFolder)) return false
+  if (
+    value.backInstruction !== undefined &&
+    !['none', 'back', 'resume'].some((kind) => kind === value.backInstruction)
+  )
+    return false
+  if (value.bookPricing !== undefined && !isBookPricing(value.bookPricing)) return false
+  if (
+    value.interiorPages !== undefined &&
+    (!isFiniteNumber(value.interiorPages) ||
+      !Number.isSafeInteger(value.interiorPages) ||
+      value.interiorPages < 0)
+  )
+    return false
   for (const key of ['customerId', 'deadline', 'localProjectPath', 'thumbnailPreview']) {
     if (value[key] !== undefined && typeof value[key] !== 'string') return false
   }
@@ -16,7 +54,7 @@ export function hasValidOptionalJobFields(value: Record<string, unknown>): boole
         isRecord(entry) &&
         typeof entry.id === 'string' &&
         typeof entry.module === 'string' &&
-        ['booklet', 'cutter', 'hardcover', 'sequential'].includes(entry.module) &&
+        PRINT_MODULES.some((module) => module === entry.module) &&
         typeof entry.jobName === 'string' &&
         (entry.printerName === undefined || typeof entry.printerName === 'string') &&
         typeof entry.printedAt === 'string' &&

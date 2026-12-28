@@ -203,6 +203,8 @@ declare global {
       finishCloseAfterSave: (saved: boolean) => Promise<void>
       listRecentProjects: () => Promise<PrinterAppRecentProjectsResult>
       selectOutputFolder: () => Promise<PrinterAppFolderResult>
+      bookFolders?: import('../../shared/book-folder').BookFolderApi
+      syncWorkshop?: import('../../shared/workshop-tasks').WorkshopSync
       writeFilesToFolder: (
         folderPath: string,
         files: PrinterAppWriteFileRequest[]

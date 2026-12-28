@@ -17,7 +17,11 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { ActionButton } from '@/components/ui/action-button'
 import { createPrintedJob } from '@/jobs/printHistory'
+import { hardcoverJob } from './lib/bookJob'
 import { useJobStore } from '@/jobs/useJobStore'
+import { useWorkshop } from '@/jobs/WorkshopProvider'
+import { BookTaskReminder } from './components/BookTaskReminder'
+import type { JobQuote } from '@/jobs/jobTypes'
 import { getPrintResultMessage, printPdf } from '@/print/printPdf'
 import { runHardcoverPreflight } from '@/preflight/hardcoverPreflight'
 import { PreflightDialog } from '@/preflight/preflightUI'
@@ -98,8 +102,14 @@ export function HardcoverCoverPage({
 }: HardcoverCoverPageProps): JSX.Element {
   const { t } = useLanguage()
 
-  const hardcover = useHardcoverProject(openedProject?.project.payload)
   const { jobs, saveJob } = useJobStore()
+  const { bookId, selectBook } = useWorkshop()
+  const [taskId, setTaskId] = useState(openedProject?.project.metadata.id ?? bookId)
+  const linkedTask = jobs.find((item) => item.id === taskId && item.tool === 'hardcover')
+  const hardcover = useHardcoverProject(openedProject?.project.payload, linkedTask?.interiorPages)
+  useEffect(() => {
+    selectBook('')
+  }, [selectBook])
   const [projectFilePath, setProjectFilePath] = useState(openedProject?.filePath ?? null)
   const [projectMetadata, setProjectMetadata] = useState<ProjectMetadata | null>(
     openedProject?.project.metadata ?? null
@@ -133,6 +143,7 @@ export function HardcoverCoverPage({
   const stateKey = useMemo(() => getHardcoverProjectStateKey(hardcover.state), [hardcover.state])
   const isDirty = stateKey !== savedStateKey
   const projectName =
+    linkedTask?.jobTitle ||
     projectMetadata?.jobName ||
     hardcover.state.job.jobTitle ||
     hardcover.state.content.front.studentName ||
@@ -174,14 +185,17 @@ export function HardcoverCoverPage({
   }, [hardcover.dimensions, hardcover.spineLayout.fits, hardcover.state, hardcover.warnings])
   const automaticSpineColor = resolveAutomaticSpineBackgroundColor(hardcover.state)
 
-  const createProjectSnapshot = useCallback(
-    () =>
-      createHardcoverProjectFile({
-        state: hardcover.state,
-        existingMetadata: projectMetadata
-      }),
-    [hardcover.state, projectMetadata]
-  )
+  const createProjectSnapshot = useCallback(() => {
+    const project = createHardcoverProjectFile({
+      state: hardcover.state,
+      existingMetadata: projectMetadata
+    })
+    if (!projectMetadata && linkedTask) {
+      project.metadata.id = linkedTask.id
+      project.metadata.jobName = linkedTask.jobTitle
+    }
+    return project
+  }, [hardcover.state, projectMetadata, linkedTask])
 
   const saveProject = useCallback(
     async (saveAs: boolean): Promise<boolean> => {
@@ -210,17 +224,19 @@ export function HardcoverCoverPage({
           throw new Error(result.error ?? 'Could not save this hardcover project.')
         setProjectFilePath(result.filePath)
         setProjectMetadata(project.metadata)
+        setTaskId(project.metadata.id)
         setSavedStateKey(keyAtSave)
-        savedProjectStateRef.current = stateAtSave
         saveJob(
-          toPrinterJob(
+          hardcoverJob(
             hardcover.state,
+            savedProjectStateRef.current,
+            hardcover.quote,
             project.metadata.id,
             result.filePath,
-            hardcover.quote.finalPrice,
-            hardcover.quote.remaining
+            jobs.find((job) => job.id === project.metadata.id)
           )
         )
+        savedProjectStateRef.current = stateAtSave
         setMessage(`Saved ${project.metadata.jobName}`)
         return true
       } catch (error) {
@@ -231,8 +247,8 @@ export function HardcoverCoverPage({
       }
     },
     [
-      hardcover.quote.finalPrice,
-      hardcover.quote.remaining,
+      hardcover.quote,
+      jobs,
       createProjectSnapshot,
       hardcover.state,
       projectFilePath,
@@ -273,6 +289,7 @@ export function HardcoverCoverPage({
     savedProjectStateRef.current = structuredClone(freshState)
     setProjectFilePath(null)
     setProjectMetadata(null)
+    setTaskId('')
     setSavedStateKey(getHardcoverProjectStateKey(freshState))
     setMessage('Started a new hardcover cover.')
   }
@@ -359,13 +376,21 @@ export function HardcoverCoverPage({
       setMessage(getPrintResultMessage(result, exported.fileName))
 
       if (result.ok) {
-        const existingJob = projectMetadata?.id
-          ? jobs.find((job) => job.id === projectMetadata.id)
-          : undefined
+        const metadata = projectMetadata ?? createProjectSnapshot().metadata
+        if (!projectMetadata) setProjectMetadata(metadata)
+        setTaskId(metadata.id)
+        const existingJob = hardcoverJob(
+          hardcover.state,
+          savedProjectStateRef.current,
+          hardcover.quote,
+          metadata.id,
+          projectFilePath,
+          jobs.find((job) => job.id === metadata.id)
+        )
         saveJob(
           createPrintedJob({
             existingJob,
-            projectId: projectMetadata?.id,
+            projectId: metadata.id,
             tool: 'hardcover',
             jobName: projectName,
             pdfName: result.pdfName ?? exported.fileName,
@@ -469,7 +494,16 @@ export function HardcoverCoverPage({
             />
             <JobAndQuote
               state={hardcover.state}
-              quote={hardcover.quote}
+              quote={
+                hardcoverJob(
+                  hardcover.state,
+                  savedProjectStateRef.current,
+                  hardcover.quote,
+                  taskId,
+                  projectFilePath,
+                  linkedTask
+                ).quote
+              }
               onJobChange={hardcover.updateJob}
               onQuoteChange={hardcover.updateQuote}
             />
@@ -581,6 +615,25 @@ export function HardcoverCoverPage({
         )}
       </div>
 
+      <BookTaskReminder
+        jobs={jobs}
+        task={linkedTask}
+        canChoose={!projectMetadata && activeStep === 'source'}
+        onChoose={(task) => {
+          setTaskId(task?.id ?? '')
+          if (task?.interiorPages || linkedTask?.interiorPages)
+            hardcover.updateSetup({ interiorPages: task?.interiorPages || undefined })
+        }}
+        backReady={
+          !!hardcover.state.sourcePdf?.backCoverEnabled &&
+          !!hardcover.state.sourcePdf.backThumbnailDataUrl
+        }
+        busy={isBusy || pdfDrop.importingPdf}
+        onAddBack={(file) => {
+          setActiveStep('source')
+          pdfDrop.dropPdfFiles([file], 'back')
+        }}
+      />
       <WorkflowStepNav
         activeStep={activeStep}
         completedSteps={completedSteps}
@@ -732,7 +785,7 @@ function JobAndQuote({
   onQuoteChange
 }: {
   state: HardcoverProjectPayload
-  quote: ReturnType<typeof import('./hooks/useHardcoverProject').calculateQuote>
+  quote: JobQuote
   onJobChange: (patch: Partial<HardcoverProjectPayload['job']>) => void
   onQuoteChange: (patch: Partial<HardcoverProjectPayload['job']['quote']>) => void
 }): JSX.Element {
@@ -785,18 +838,18 @@ function JobAndQuote({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <QuoteInput
           label={t('Quantity')}
-          value={state.job.quote.quantity}
+          value={quote.quantity}
           step={1}
           onChange={(quantity) => onQuoteChange({ quantity })}
         />
         <QuoteInput
           label={t('Total')}
-          value={state.job.quote.totalPrice ?? quote.finalPrice}
+          value={quote.finalPrice}
           onChange={(totalPrice) => onQuoteChange({ totalPrice })}
         />
         <QuoteInput
           label={t('Deposit')}
-          value={state.job.quote.depositPaid}
+          value={quote.depositPaid}
           onChange={(depositPaid) => onQuoteChange({ depositPaid })}
         />
       </div>
@@ -808,7 +861,7 @@ function JobAndQuote({
           {t('Deposit')} <b>{quote.depositPaid.toFixed(2)}</b>
         </span>
         <span>
-          {t('Remaining')} <b>{quote.remaining.toFixed(2)}</b>
+          {t('Remaining')} <b>{quote.remainingAmount.toFixed(2)}</b>
         </span>
       </div>
     </EditorSection>
@@ -843,29 +896,6 @@ function QuoteInput({
   )
 }
 
-function toPrinterJob(
-  state: HardcoverProjectPayload,
-  id: string,
-  filePath: string,
-  finalPrice: number,
-  remainingAmount: number
-) {
-  const now = new Date().toISOString()
-  return {
-    id,
-    tool: 'hardcover' as const,
-    customerName: state.job.customerName,
-    phoneNumber: state.job.phoneNumber,
-    jobTitle: state.job.jobTitle,
-    createdAt: now,
-    updatedAt: now,
-    status: state.job.status,
-    notes: state.job.notes,
-    localProjectPath: filePath,
-    exportPaths: [],
-    quote: { ...state.job.quote, finalPrice, remainingAmount }
-  }
-}
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong in Hardcover Cover.'
 }

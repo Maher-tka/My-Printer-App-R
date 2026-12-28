@@ -32,6 +32,13 @@ export interface CoverMargins {
   leftMm: number
 }
 
+export interface SpinePaper {
+  doubleSided: boolean
+  grammage: number
+  stack100Mm: number
+  bindingMm: number
+}
+
 export interface CoverSetup {
   preset: CoverPresetId
   unit: CoverUnit
@@ -41,6 +48,8 @@ export interface CoverSetup {
   bookWidthMm: number
   bookHeightMm: number
   spineWidthMm: number
+  spinePaper?: SpinePaper
+  interiorPages?: number
   leftBandWidthMm: number
   rightBandWidthMm: number
   useSameBandWidth: boolean
@@ -167,6 +176,7 @@ export interface HardcoverProductionPreset {
   boardWidthMm: number
   boardHeightMm: number
   spineWidthMm: number
+  spinePaper?: SpinePaper
   leftBandWidthMm: number
   rightBandWidthMm: number
   markLengthMm: number

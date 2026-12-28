@@ -408,11 +408,14 @@
   .dashboard-start {
     order: 2;
   }
-  .dashboard-history {
+  .dashboard-tasks {
     order: 3;
   }
-  .dashboard-production {
+  .dashboard-history {
     order: 4;
+  }
+  .dashboard-production {
+    order: 5;
   }
 }
 @container (max-width:510px) {

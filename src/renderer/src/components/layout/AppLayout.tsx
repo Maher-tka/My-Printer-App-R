@@ -1,3 +1,4 @@
+import { WorkshopProvider } from '@/jobs/WorkshopProvider'
 import { useLanguage } from '@/i18n/useLanguage'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
@@ -51,6 +52,7 @@ export function AppLayout({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (document.querySelector('dialog[open]')) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (event.repeat) return
@@ -111,7 +113,7 @@ export function AppLayout({
             <div
               className={`relative z-[1] ${activeRoute === 'dashboard' ? 'flex min-h-full flex-col' : ''} ${activeRoute === 'cutter-montage' || activeRoute === 'roller-montage' ? 'lg:h-full' : ''}`}
             >
-              {children}
+              <WorkshopProvider>{children}</WorkshopProvider>
             </div>
           </main>
         </div>

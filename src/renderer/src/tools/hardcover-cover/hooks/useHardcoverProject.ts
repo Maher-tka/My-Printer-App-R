@@ -23,10 +23,12 @@ import {
 } from '../lib/coverTemplates'
 import { DEFAULT_SPINE_BACKGROUND_COLOR, normalizeHexColor } from '../lib/spineBackground'
 import { normalizePdfPagePosition } from '../lib/pdfPosition'
+import { validSpinePaper } from '../lib/spineEstimate'
 import { calculateSpineTextLayout, syncSpineAutoFitFontSize } from '../lib/spineTextLayout'
 import { useSpineAutoFill } from './useSpineAutoFill'
 import {
   consumeHardcoverPdfImportTarget,
+  independentFront,
   hasHardcoverPdfSourceBytes,
   importHardcoverPdfCoverSource,
   importHardcoverPdfSource,
@@ -63,7 +65,10 @@ const DEFAULT_STUDENT_NAME = 'Student Name'
 const DEFAULT_PROJECT_TITLE = 'Graduation Project Title'
 const LEGACY_DEFAULT_SPINE_TITLE = 'Graduation Project'
 
-export function useHardcoverProject(initialProject?: HardcoverProjectPayload): {
+export function useHardcoverProject(
+  initialProject?: HardcoverProjectPayload,
+  interiorPages?: number
+): {
   state: HardcoverProjectState
   setState: Dispatch<SetStateAction<HardcoverProjectState>>
   dimensions: ReturnType<typeof calculateCoverDimensions>
@@ -116,6 +121,7 @@ export function useHardcoverProject(initialProject?: HardcoverProjectPayload): {
     const initial = initialProject
       ? normalizeHardcoverProject(structuredClone(initialProject))
       : createDefaultHardcoverProject()
+    if (!initialProject && interiorPages) initial.setup.interiorPages = interiorPages
     const storedTemplates = readCustomTemplates()
     return { ...initial, customTemplates: mergeTemplates(initial.customTemplates, storedTemplates) }
   })
@@ -337,6 +343,11 @@ export function useHardcoverProject(initialProject?: HardcoverProjectPayload): {
         releaseHardcoverPdfCoverSourceRuntime(coverSource)
         return
       }
+      const previous = sourceRuntimeRef.current
+      const keepFront =
+        target === 'back' && previous && previous.sourceMode !== 'separate' && !previous.frontSource
+          ? independentFront(previous)
+          : undefined
       patchState((current) => {
         const previousCover =
           target === 'front' ? current.sourcePdf?.frontSource : current.sourcePdf?.backSource
@@ -344,7 +355,13 @@ export function useHardcoverProject(initialProject?: HardcoverProjectPayload): {
 
         return {
           ...current,
-          sourcePdf: updateHardcoverSeparatePdfSource(current.sourcePdf, target, coverSource)
+          sourcePdf: updateHardcoverSeparatePdfSource(
+            keepFront && current.sourcePdf
+              ? { ...current.sourcePdf, frontSource: keepFront }
+              : current.sourcePdf,
+            target,
+            coverSource
+          )
         }
       })
     },
@@ -815,6 +832,9 @@ function createBatchStudent(index: number): BatchStudent {
 function normalizeHardcoverProject(project: HardcoverProjectState): HardcoverProjectState {
   const fallback = createDefaultHardcoverProject()
   const setup = normalizeCoverSetup({ ...fallback.setup, ...project.setup })
+  if (!validSpinePaper(setup.spinePaper)) delete setup.spinePaper
+  if (!Number.isSafeInteger(setup.interiorPages) || (setup.interiorPages ?? 0) < 1)
+    delete setup.interiorPages
   const exportSettings = {
     ...fallback.exportSettings,
     ...project.exportSettings
@@ -1079,6 +1099,7 @@ function normalizeProductionPreset(value: unknown): HardcoverProductionPreset {
     id: candidate.id || DEFAULT_HARDCOVER_PRODUCTION_PRESET.id,
     name: candidate.name || DEFAULT_HARDCOVER_PRODUCTION_PRESET.name,
     defaultDirection: candidate.defaultDirection === 'rtl' ? 'rtl' : 'ltr',
+    spinePaper: validSpinePaper(candidate.spinePaper) ? candidate.spinePaper : undefined,
     paperWidthMm: positive(
       candidate.paperWidthMm,
       DEFAULT_HARDCOVER_PRODUCTION_PRESET.paperWidthMm

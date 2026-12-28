@@ -2,15 +2,15 @@ import { useRef, useState, type ReactNode } from 'react'
 import { isFileDrag, type HardcoverPdfDropTarget } from '../lib/pdfDrop'
 
 /** Extends the existing upload button with a file drop target; internal drags are ignored. */
-export function CoverPdfDropTarget({
+export function CoverPdfDropTarget<T extends HardcoverPdfDropTarget | 'interior'>({
   target,
   disabled,
   onFiles,
   children
 }: {
-  target: HardcoverPdfDropTarget
+  target: T
   disabled: boolean
-  onFiles: (files: File[], target: HardcoverPdfDropTarget) => void
+  onFiles: (files: File[], target: T) => void
   children: ReactNode
 }): JSX.Element {
   const depth = useRef(0)

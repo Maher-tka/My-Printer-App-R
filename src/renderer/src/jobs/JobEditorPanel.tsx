@@ -130,7 +130,7 @@ export function JobEditorPanel({
             />
 
             <Field className="gap-2">
-              <FieldLabel htmlFor="job-tool">{t('Production tool')}</FieldLabel>
+              <FieldLabel htmlFor="job-tool">{t('Job type')}</FieldLabel>
               <Select
                 value={draft.tool}
                 onValueChange={(value) => updateDraft('tool', value as PrinterJobTool)}
@@ -142,6 +142,8 @@ export function JobEditorPanel({
                   <SelectItem value="booklet">{t('Booklet')}</SelectItem>
                   <SelectItem value="cutter">{t('Cutter')}</SelectItem>
                   <SelectItem value="hardcover">{t('Hardcover')}</SelectItem>
+                  <SelectItem value="softcover">{t('Softcover')}</SelectItem>
+                  <SelectItem value="card">{t('Business cards')}</SelectItem>
                   <SelectItem value="sequential">{t('Sequential Number')}</SelectItem>
                 </SelectContent>
               </Select>

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowUpRight, CalendarDays, ChevronDown, Layers3 } from 'lucide-react'
 import { useLanguage } from '@/i18n/useLanguage'
 import { Button } from '@/components/ui/button'
 import { NextActions } from '@/assistant/NextActions'
+import { useWorkshop } from '@/jobs/WorkshopProvider'
 import { prioritizeJobs } from '@/assistant/jobPriorities'
-import { JOB_STATUS_OPTIONS, localDateKey } from '@/jobs/jobWorkflow'
+import { JOB_STATUS_OPTIONS } from '@/jobs/jobWorkflow'
 import type { PrinterJob } from '@/jobs/jobTypes'
 
 const filters = [
@@ -15,26 +16,19 @@ const filters = [
 ] as const
 
 export function ActiveProduction({
+  today,
   jobs,
   onOpenJobs,
   onOpenJob
 }: {
+  today: string
   jobs: PrinterJob[]
   onOpenJobs: () => void
   onOpenJob: (id: string) => void
 }): JSX.Element {
   const { t, language } = useLanguage()
-  const [today, setToday] = useState(() => localDateKey(new Date()))
+  const { all } = useWorkshop()
   const [filter, setFilter] = useState<(typeof filters)[number]['id']>('active')
-  useEffect(() => {
-    const update = (): void => setToday(localDateKey(new Date()))
-    const timer = window.setInterval(update, 30_000)
-    window.addEventListener('focus', update)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', update)
-    }
-  }, [])
   const queues = useMemo(() => {
     const active = prioritizeJobs(jobs, today)
     return {
@@ -57,7 +51,10 @@ export function ActiveProduction({
       aria-labelledby="queue-title"
     >
       <div className="dashboard-heading">
-        <h2 id="queue-title">{t('Production queue')}</h2>
+        <h2 id="queue-title">
+          {t('Production queue')}
+          {all && <span className="text-xs text-muted-foreground"> · {t('This PC')}</span>}
+        </h2>
         <time dateTime={today} className="flex items-center gap-2 text-xs text-muted-foreground">
           <CalendarDays className="size-4" aria-hidden="true" />
           {new Intl.DateTimeFormat(language, {
